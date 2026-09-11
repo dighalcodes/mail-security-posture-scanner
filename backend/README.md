@@ -94,3 +94,40 @@ Run the included verification test suite:
 ```bash
 python tests/test_api.py
 ```
+
+
+## For running the app
+
+1. Open your terminal and navigate to the backend folder
+In PowerShell or Command Prompt:
+
+```powershell
+cd "d:\codes\SIH 26 159\backend"
+(Or if you are already in the project root: cd backend)
+```
+
+2. (Optional) Install dependencies if needed
+```powershell
+pip install -r requirements.txt
+```
+3. Start the server
+Run the following command:
+
+```powershell
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+What the flags mean:
+
+app.main:app: Points to the FastAPI instance (app) inside 
+
+app/main.py
+.
+--reload: Automatically restarts the server whenever you edit and save backend code.
+--port 8000: Runs on port 8000.
+4. Access the API
+Once running, you can open:
+
+Interactive Swagger Documentation: http://127.0.0.1:8000/docs
+ReDoc: http://127.0.0.1:8000/redoc
+Health check: http://127.0.0.1:8000/health
+Press Ctrl + C in your terminal whenever you want to stop the server.
