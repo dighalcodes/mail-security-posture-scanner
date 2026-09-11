@@ -116,8 +116,15 @@ Run the following command:
 ```powershell
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
-What the flags mean:
 
+OR
+
+Change the port flag to an unused port like 8001 or 8080:
+
+```PowerShell
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
+What the flags mean:
+```
 app.main:app: Points to the FastAPI instance (app) inside 
 
 app/main.py
