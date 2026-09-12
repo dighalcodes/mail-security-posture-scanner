@@ -18,11 +18,18 @@ FastAPI backend for **SecureMailScope**, an email security posture analyzer buil
   - Honest best-effort reporting when selectors aren't found.
 - **MX Routing & Opportunistic STARTTLS (`RFC 5321`, `RFC 3207`)**:
   - Queries priority-sorted MX records and handles RFC 7505 Null MX records.
-  - Connects to port 25 of the primary mail exchange, performs `EHLO`, and validates `STARTTLS` capability.
+  - Connects to primary mail exchange, performs `EHLO`, negotiates `STARTTLS`, and completes a full TLS handshake.
   - Graceful fallback for environments where outbound port 25 is restricted/blocked by ISP or cloud firewalls.
+- **Deep Cryptographic & Protocol Engine (SIH 26 159)**:
+  - Multi-protocol active TLS inspection across **SMTP** (25, 465, 587), **IMAP** (143, 993), and **POP3** (110, 995).
+  - Negotiated TLS protocol version detection (`TLSv1.3`, `TLSv1.2`, and flags deprecated `TLSv1.0`/`TLSv1.1`/`SSLv3`).
+  - Active cipher suite analysis, key exchange classification (`ECDHE`, `DHE`, static `RSA`), and **Perfect Forward Secrecy (PFS)** verification.
+  - Identification of weak cryptographic algorithms (`RC4`, `3DES`, `DES`, `EXPORT`, `NULL`, `MD5`, `SHA-1`, CBC padding risks).
+  - Full **X.509 Certificate extraction & audit**: parses validity dates, days to expiry, self-signed detection, public key algorithm & bit length (RSA < 2048, ECC < 256), signature hash algorithm, and SAN matching.
+  - Generates **Prioritized Security Findings** ranked by severity (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `INFO`).
 - **Scoring Engine**:
-  - Weighted: SPF (25%), DMARC (30%), DKIM (20%), MX/STARTTLS (25%).
-  - Fast, deterministic plain-English mitigation recommendations.
+  - Blended: DNS Authentication (60%) + Cryptographic Posture (40%), outputting 0–100 security score and letter grade (A+ to F).
+  - Plain-English deterministic mitigation recommendations.
 - **PDF Report Generator**:
   - Generates downloadable PDF audit reports with a visual score bar, check status badges (`[ PASS ]`, `[ WARN ]`, `[ FAIL ]`), and mitigation action items.
 
@@ -66,7 +73,35 @@ curl -s -X POST "http://localhost:8000/api/scan" \
      -d '{"domain": "example.com"}'
 ```
 
-### 3. Generate & download a PDF Audit Report
+### 3. Direct Active Cryptographic Probe
+```bash
+curl -s -X POST "http://localhost:8000/api/crypto/probe" \
+     -H "Content-Type: application/json" \
+     -d '{"host": "smtp.gmail.com", "port": 587, "protocol": "smtp", "use_starttls": true}'
+```
+
+### 4. Upload & Analyze Network Packet Capture (PCAP)
+```bash
+curl -X POST "http://localhost:8000/api/scan/pcap" \
+     -F "file=@capture.pcap"
+```
+
+### 5. Generate & View Executive HTML Forensic Report
+```bash
+curl -X POST "http://localhost:8000/api/scan/html" \
+     -H "Content-Type: application/json" \
+     -d '{"domain": "google.com"}' \
+     --output google_forensic_report.html
+```
+
+### 6. Export Full Forensic Telemetry (JSON)
+```bash
+curl -s -X POST "http://localhost:8000/api/scan/forensic" \
+     -H "Content-Type: application/json" \
+     -d '{"domain": "google.com"}'
+```
+
+### 7. Generate & Download PDF Audit Report
 ```bash
 curl -X POST "http://localhost:8000/api/scan/pdf" \
      -H "Content-Type: application/json" \
@@ -82,15 +117,74 @@ curl -X POST "http://localhost:8000/api/scan/pdf" \
 |---|---|---|
 | `GET` | `/` | Service status and endpoint directory |
 | `GET` | `/health` | Healthcheck returning `{ "status": "ok" }` |
-| `POST` | `/api/scan` | Analyzes domain posture and returns JSON score & checks |
+| `POST` | `/api/scan` | Comprehensive domain security posture scan (DNS + TLS/Crypto + AI Risk + Findings) |
+| `POST` | `/api/crypto/probe` | Direct active TLS handshake & X.509 certificate audit for any mail host/port |
+| `POST` | `/api/scan/pcap` | Uploads `.pcap`/`.pcapng` for TCP stream reconstruction & passive TLS audit |
+| `POST` | `/api/scan/html` | Returns executive standalone HTML forensic audit report |
+| `POST` | `/api/scan/forensic` | Returns full raw cryptographic & forensic telemetry JSON |
 | `POST` | `/api/scan/pdf` | Returns downloadable binary PDF audit report |
 
 ---
 
 ## Verification & Tests
 
-Run the included verification test suite:
+Run the complete test suites:
 
 ```bash
+# 1. Cryptographic & TLS unit test suite
+python tests/test_crypto.py
+
+# 2. PCAP TCP stream reconstruction test suite
+python tests/test_pcap.py
+
+# 3. AI risk scoring, anomaly detection & HTML report test suite
+python tests/test_ai_and_reports.py
+
+# 4. End-to-end API regression test suite
 python tests/test_api.py
 ```
+
+
+## For running the app
+
+1. Open your terminal and navigate to the backend folder
+In PowerShell or Command Prompt:
+
+```powershell
+cd "d:\codes\SIH 26 159\backend"
+(Or if you are already in the project root: cd backend)
+```
+
+2. (Optional) Install dependencies if needed
+```powershell
+pip install -r requirements.txt
+```
+3. Start the server
+Run the following command:
+
+```powershell
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+OR
+
+Change the port flag to an unused port like 8001 or 8080:
+
+```PowerShell
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
+```
+What the flags mean:
+
+app.main:app: Points to the FastAPI instance (app) inside 
+
+app/main.py
+.
+--reload: Automatically restarts the server whenever you edit and save backend code.
+--port 8000: Runs on port 8000.
+4. Access the API
+Once running, you can open:
+
+Interactive Swagger Documentation: http://127.0.0.1:8000/docs
+ReDoc: http://127.0.0.1:8000/redoc
+Health check: http://127.0.0.1:8000/health
+Press Ctrl + C in your terminal whenever you want to stop the server.
