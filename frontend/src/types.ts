@@ -26,6 +26,7 @@ export interface CertificateInfo {
   public_key_algorithm: string;
   key_size_bits?: number | null;
   signature_algorithm: string;
+  sha256_fingerprint?: string;
   san_list: string[];
   matches_domain?: boolean | null;
   warnings: string[];
@@ -138,3 +139,15 @@ export interface PcapAnalysisResponse {
   summary_findings: SecurityFinding[];
   processed_at: string;
 }
+
+export type AppTheme = 'dark' | 'light' | 'high-contrast';
+export type TelemetryDensity = 'normal' | 'compact';
+export type AiDetailLevel = 'verbose' | 'executive';
+
+export interface AppSettings {
+  theme: AppTheme;
+  density: TelemetryDensity;
+  aiDetail: AiDetailLevel;
+  apiBaseUrl: string;
+}
+

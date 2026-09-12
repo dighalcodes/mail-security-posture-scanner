@@ -142,12 +142,12 @@ export const ProtocolMatrix: React.FC<ProtocolMatrixProps> = ({ data }) => {
                 >
                   <FileCode size={13} />
                   <span>{isExpanded ? 'Collapse Raw Record' : 'Inspect Raw DNS Record'}</span>
-                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  <ChevronDown size={14} className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                 </button>
               </div>
 
-              {/* Expanded Raw DNS / Policy Drawer */}
-              {isExpanded && (
+              {/* Expanded Raw DNS / Policy Drawer with Smooth Height Transition */}
+              <div className={`protocol-expanded-content-wrapper transition-all duration-300 ease-in-out overflow-hidden ${isExpanded ? 'max-h-96 opacity-100 mt-2.5' : 'max-h-0 opacity-0 mt-0 pointer-events-none'}`}>
                 <div className="protocol-expanded-content">
                   <div className="raw-record-meta font-mono text-xs">
                     <span className="text-slate-400">Host:</span>
@@ -183,7 +183,7 @@ export const ProtocolMatrix: React.FC<ProtocolMatrixProps> = ({ data }) => {
                     </div>
                   )}
                 </div>
-              )}
+              </div>
             </div>
           );
         })}

@@ -118,6 +118,7 @@ export const mockGovIn: ScanResponse = {
             public_key_algorithm: 'RSA',
             key_size_bits: 2048,
             signature_algorithm: 'SHA256withRSA',
+            sha256_fingerprint: '5A:7F:32:8B:91:04:88:C5:D1:29:EE:44:8A:1F:B3:9C:62:3A:49:10:2E:7C:39:AA:60:44:7E:11:98:C0:01:23',
             san_list: ['mail.gov.in', 'smtp.gov.in', 'mx.gov.in'],
             matches_domain: true,
             warnings: []
@@ -162,6 +163,7 @@ export const mockGovIn: ScanResponse = {
             public_key_algorithm: 'RSA',
             key_size_bits: 2048,
             signature_algorithm: 'SHA256withRSA',
+            sha256_fingerprint: '12:89:BC:DE:45:67:88:A1:02:44:33:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99',
             san_list: ['backup.gov.in'],
             matches_domain: true,
             warnings: ['Certificate expires within 60 days']
@@ -335,6 +337,7 @@ export const mockDefenseNicIn: ScanResponse = {
             public_key_algorithm: 'ECC (Ed25519)',
             key_size_bits: 256,
             signature_algorithm: 'Ed25519',
+            sha256_fingerprint: '9B:4C:11:AA:5E:20:CC:77:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0',
             san_list: ['milgw1.defense.nic.in', 'mail.defense.nic.in'],
             matches_domain: true,
             warnings: []
@@ -484,6 +487,7 @@ export const mockGmailCom: ScanResponse = {
             public_key_algorithm: 'ECC',
             key_size_bits: 256,
             signature_algorithm: 'SHA256withECDSA',
+            sha256_fingerprint: '3F:2B:99:A1:10:04:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78',
             san_list: ['mx.google.com', '*.google.com'],
             matches_domain: true,
             warnings: []
@@ -645,6 +649,7 @@ export const mockLegacyBank: ScanResponse = {
             public_key_algorithm: 'RSA',
             key_size_bits: 1024,
             signature_algorithm: 'SHA1withRSA',
+            sha256_fingerprint: '00:01:FE:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB',
             san_list: ['mail.legacy-bank-test.local'],
             matches_domain: false,
             warnings: [
@@ -828,6 +833,7 @@ export const mockPcapAnalysis: PcapAnalysisResponse = {
         public_key_algorithm: 'Ed25519',
         key_size_bits: 256,
         signature_algorithm: 'Ed25519',
+        sha256_fingerprint: '9B:4C:11:AA:5E:20:CC:77:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0:12:34:56:78:9A:BC:DE:F0',
         san_list: ['mailgw1.defense.nic.in'],
         matches_domain: true,
         warnings: []
@@ -928,10 +934,171 @@ export const mockPcapAnalysis: PcapAnalysisResponse = {
   ]
 };
 
+export const mockRbiOrgIn: ScanResponse = {
+  domain: 'rbi.org.in',
+  score: 91,
+  scanned_at: new Date().toISOString(),
+  checks: [
+    {
+      name: 'SPF',
+      status: 'pass',
+      details: {
+        record_type: 'TXT',
+        record_host: '@',
+        record_value: 'v=spf1 ip4:164.100.12.0/24 ip4:115.112.22.0/24 -all',
+        lookups: 0,
+        policy: 'strict (-all)',
+        message: 'Strict SPF policy enforced for Reserve Bank of India gateway IPs.'
+      },
+      recommendation: 'Maintain strict IP prefix list.'
+    },
+    {
+      name: 'DKIM',
+      status: 'pass',
+      details: {
+        selector: 'rbi2025',
+        record_host: 'rbi2025._domainkey.rbi.org.in',
+        record_value: 'v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...',
+        key_size: 2048,
+        status: 'active',
+        message: 'DKIM RSA-2048 signing active and aligned.'
+      },
+      recommendation: 'Scheduled rotation recommended bi-annually.'
+    },
+    {
+      name: 'DMARC',
+      status: 'pass',
+      details: {
+        record_host: '_dmarc.rbi.org.in',
+        record_value: 'v=DMARC1; p=reject; sp=reject; pct=100; rua=mailto:dmarc@rbi.org.in; ruf=mailto:forensics@rbi.org.in; aspf=s; adkim=s',
+        policy: 'reject',
+        enforcement: 'full',
+        message: 'DMARC strict reject policy active with forensic and aggregate feeds.'
+      },
+      recommendation: 'Maintain zero-tolerance reject policy.'
+    },
+    {
+      name: 'MTA-STS',
+      status: 'pass',
+      details: {
+        record_host: '_mta-sts.rbi.org.in',
+        record_value: 'v=STSv1; id=20260901; mode=enforce; mx=mailgw1.rbi.org.in; max_age=1209600',
+        mode: 'enforce',
+        max_age: '1209600s',
+        message: 'MTA-STS enforce mode prevents cleartext downgrade.'
+      },
+      recommendation: 'Policy fully compliant.'
+    },
+    {
+      name: 'TLS-RPT',
+      status: 'pass',
+      details: {
+        record_host: '_smtp._tls.rbi.org.in',
+        record_value: 'v=TLSRPTv1; rua=mailto:tlsrpt@rbi.org.in',
+        message: 'SMTP TLS reporting accepting failure reports.'
+      },
+      recommendation: 'Monitor automated TLS reports.'
+    },
+    {
+      name: 'DANE/TLSA',
+      status: 'pass',
+      details: {
+        record_host: '_25._tcp.mailgw1.rbi.org.in',
+        record_value: '3 1 1 7A88BC21490D3365B299FE10145ACC346789120145903465B78899AACDEF1234',
+        dnssec: 'enabled',
+        message: 'DANE TLSA certificate binding verified with DNSSEC chain of trust.'
+      },
+      recommendation: 'Coordinate TLSA rollover with certificate renewals.'
+    }
+  ],
+  crypto_posture: {
+    crypto_score: 91,
+    grade: 'A',
+    protocols_audited: [
+      {
+        protocol: 'SMTP',
+        host: 'mailgw1.rbi.org.in',
+        port: 25,
+        service_type: 'STARTTLS',
+        banner: '220 mailgw1.rbi.org.in ESMTP Banking Core Shield',
+        starttls_advertised: true,
+        starttls_negotiated: true,
+        tls_handshake: {
+          success: true,
+          negotiated_version: 'TLS 1.3',
+          cipher: {
+            name: 'TLS_AES_256_GCM_SHA384',
+            tls_version: 'TLS 1.3',
+            key_exchange: 'ECDHE (X25519)',
+            forward_secrecy: true,
+            encryption: 'AES-256-GCM',
+            mac: 'AEAD',
+            bits: 256,
+            is_weak: false,
+            weak_reasons: []
+          },
+          certificate: {
+            subject_cn: 'mailgw1.rbi.org.in',
+            issuer_cn: 'Reserve Bank Public Key Authority',
+            subject_dn: 'CN=mailgw1.rbi.org.in, O=Reserve Bank of India, C=IN',
+            issuer_dn: 'CN=RBI Root CA, C=IN',
+            serial_number: '7A:88:BC:21:49:0D',
+            valid_from: '2025-06-01',
+            valid_to: '2027-06-01',
+            days_until_expiry: 627,
+            is_expired: false,
+            is_self_signed: false,
+            public_key_algorithm: 'ECC',
+            key_size_bits: 256,
+            signature_algorithm: 'SHA384withECDSA',
+            sha256_fingerprint: '7A:88:BC:21:49:0D:33:65:B2:99:FE:10:14:5A:CC:34:67:89:12:01:45:90:34:65:B7:88:99:AA:CD:EF:12:34',
+            san_list: ['mailgw1.rbi.org.in', 'mail.rbi.org.in'],
+            matches_domain: true,
+            warnings: []
+          }
+        },
+        findings: [],
+        status: 'pass'
+      }
+    ],
+    forward_secrecy_supported: true,
+    weak_ciphers_found: false,
+    deprecated_tls_found: false,
+    certificate_issues_found: false,
+    prioritized_findings: []
+  },
+  ai_risk_score: {
+    risk_score: 9,
+    risk_level: 'LOW',
+    confidence: 0.96,
+    risk_factors: ['High-value financial target posture'],
+    mitigation_priority: ['Transition to hybrid PQC KEM (ML-KEM-768) ahead of 2027 mandates']
+  },
+  anomaly_detection: {
+    anomaly_detected: false,
+    anomaly_score: -0.9,
+    confidence: 0.95,
+    detected_anomalies: [],
+    suspicious_indicators: []
+  },
+  prioritized_findings: [
+    {
+      title: 'PQC Lattice Hybrid Transition Advised',
+      severity: 'LOW',
+      category: 'PQC / Crypto',
+      description: 'While classical TLS 1.3 is securely deployed, high-value financial routing requires evaluation of NIST FIPS 203 (ML-KEM) hybrid key exchange.',
+      recommendation: 'Pilot X25519MLKEM768 hybrid key encapsulation for inter-bank gateway relays.'
+    }
+  ]
+};
+
 export function getMockScanData(domain: string): ScanResponse {
   const cleanDomain = domain.toLowerCase().trim();
   if (cleanDomain.includes('defense') || cleanDomain.includes('nic.in')) {
     return { ...mockDefenseNicIn, domain: cleanDomain, scanned_at: new Date().toISOString() };
+  }
+  if (cleanDomain.includes('rbi')) {
+    return { ...mockRbiOrgIn, domain: cleanDomain, scanned_at: new Date().toISOString() };
   }
   if (cleanDomain.includes('gmail') || cleanDomain.includes('google')) {
     return { ...mockGmailCom, domain: cleanDomain, scanned_at: new Date().toISOString() };

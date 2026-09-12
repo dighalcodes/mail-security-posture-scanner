@@ -13,7 +13,8 @@ import {
   ScanResponse,
   ScanState,
   FindingSeverity,
-  PcapAnalysisResponse
+  PcapAnalysisResponse,
+  AppSettings
 } from './types';
 import {
   scanDomain,
@@ -33,6 +34,8 @@ import { RemediationEngine } from './components/RemediationEngine';
 import { PcapForensicsView } from './components/PcapForensicsView';
 import { TerminalDrawer } from './components/TerminalDrawer';
 import { Toast } from './components/Toast';
+import { Footer } from './components/Footer';
+import { SettingsModal } from './components/SettingsModal';
 
 interface LogEntry {
   id: string;
@@ -49,6 +52,26 @@ export function App() {
   const [scanData, setScanData] = useState<ScanResponse>(() => getMockScanData('defense.nic.in'));
   const [pcapData, setPcapData] = useState<PcapAnalysisResponse | null>(mockPcapAnalysis);
   const [selectedSeverity, setSelectedSeverity] = useState<FindingSeverity | 'ALL'>('ALL');
+
+  // Global Console Settings State with localStorage persistence
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const saved = localStorage.getItem('aegis_console_settings');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        // fallback
+      }
+    }
+    return {
+      theme: 'dark',
+      density: 'normal',
+      aiDetail: 'verbose',
+      apiBaseUrl: 'http://localhost:8000'
+    };
+  });
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isPinging, setIsPinging] = useState(false);
   
   // Backend connection state
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
@@ -89,7 +112,7 @@ export function App() {
       addLog('API', 'Backend connected at http://localhost:8000', 'success');
     } else {
       setIsSimulatedMode(true);
-      setToastMessage('Backend unreachable. Running in Offline Simulation Mode (High-Fidelity Mock Telemetry).');
+      setToastMessage('Simulation Mode: Displaying Forensic Telemetry');
       addLog('API', 'Backend unreachable on port 8000. Simulation mode active.', 'warn');
     }
   }, []);
@@ -97,6 +120,55 @@ export function App() {
   useEffect(() => {
     handleCheckHealth();
   }, [handleCheckHealth]);
+
+  // Console settings update handler with persistence
+  const handleUpdateSettings = (newSettings: Partial<AppSettings>) => {
+    setSettings((prev) => {
+      const updated = { ...prev, ...newSettings };
+      try {
+        localStorage.setItem('aegis_console_settings', JSON.stringify(updated));
+      } catch (err) {
+        console.warn('Failed to persist settings', err);
+      }
+      return updated;
+    });
+  };
+
+  // Sync theme and density attributes to DOM root
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', settings.theme);
+    document.documentElement.setAttribute('data-density', settings.density);
+  }, [settings.theme, settings.density]);
+
+  // Handle live API ping probe from Settings Modal
+  const handleTestPing = async () => {
+    setIsPinging(true);
+    addLog('API', `Initiating probe to configured endpoint: ${settings.apiBaseUrl}/health...`, 'info');
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(`${settings.apiBaseUrl}/health`, {
+        method: 'GET',
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        setBackendOnline(true);
+        setIsSimulatedMode(false);
+        setToastMessage(null);
+        addLog('API', `Endpoint ${settings.apiBaseUrl} responded 200 OK. Live connection established.`, 'success');
+      } else {
+        setBackendOnline(false);
+        addLog('API', `Endpoint probe returned status ${res.status}. Standby mode.`, 'warn');
+      }
+    } catch (err: any) {
+      setBackendOnline(false);
+      addLog('API', `Endpoint probe error (${err?.message || 'timeout/refused'}). Retaining simulation mode.`, 'error');
+    } finally {
+      setIsPinging(false);
+    }
+  };
 
   const addLog = (
     phase: string,
@@ -119,21 +191,21 @@ export function App() {
     if (!target) return;
 
     setScanState('SCANNING');
-    setCurrentPhaseText('Phase [1/5] Resolving DNSSEC & Records...');
+    setCurrentPhaseText('Phase [1/5] DNS Discovery...');
 
     const phases = [
-      { phase: '1/5', text: `Resolving DNSSEC, MX, SPF, DKIM, DMARC, MTA-STS for ${target}...` },
-      { phase: '2/5', text: 'Establishing SMTP Handshake & STARTTLS Negotiation on port 25...' },
-      { phase: '3/5', text: 'Inspecting X.509 Certificate Chain & Key Exchange Strength...' },
-      { phase: '4/5', text: 'Evaluating Cipher Suites (Forward Secrecy, CBC/GCM, Post-Quantum ML-KEM)...' },
-      { phase: '5/5', text: 'Synthesizing AI Risk Matrix & Remediation Engine...' }
+      { phase: 'Phase 1/5', text: `[Phase 1/5] DNS Discovery & MX Resolver: Resolving SPF, DKIM, DMARC, MTA-STS, DANE/TLSA for ${target}...` },
+      { phase: 'Phase 2/5', text: '[Phase 2/5] SMTP Handshake: Probing STARTTLS downgrade resistance on Port 25/587...' },
+      { phase: 'Phase 3/5', text: '[Phase 3/5] Cryptographic Audit: Validating X.509 chain, SANs, and key lengths...' },
+      { phase: 'Phase 4/5', text: '[Phase 4/5] Cipher Suite Assessment: Checking Forward Secrecy & Post-Quantum (ML-KEM-768/Kyber)...' },
+      { phase: 'Phase 5/5', text: '[Phase 5/5] AI Risk Engine: Synthesizing CVSS risk scores and auto-remediations...' }
     ];
 
     // Stream logs progressively
     for (let i = 0; i < phases.length; i++) {
-      setCurrentPhaseText(`Phase [${phases[i].phase}]`);
+      setCurrentPhaseText(phases[i].phase);
       addLog(phases[i].phase, phases[i].text, 'info');
-      await new Promise((r) => setTimeout(r, 220));
+      await new Promise((r) => setTimeout(r, 240));
     }
 
     try {
@@ -143,7 +215,7 @@ export function App() {
 
       if (result.isFallback) {
         setIsSimulatedMode(true);
-        setToastMessage(`Offline Simulation: Rendered telemetry dataset for "${target}".`);
+        setToastMessage('Simulation Mode: Displaying Forensic Telemetry');
         addLog('RESULT', `Scan completed via offline simulator for ${target}. Score: ${result.data.score}/100`, 'warn');
       } else {
         setIsSimulatedMode(false);
@@ -155,7 +227,7 @@ export function App() {
       const fallback = getMockScanData(target);
       setScanData(fallback);
       setIsSimulatedMode(true);
-      setToastMessage('Scan request encountered an error. Restored mock posture data.');
+      setToastMessage('Simulation Mode: Displaying Forensic Telemetry');
       addLog('ERROR', `Scan error (${err?.message || 'unknown'}). Loaded local fallback.`, 'error');
     } finally {
       setCurrentPhaseText('');
@@ -174,7 +246,7 @@ export function App() {
 
       if (res.isFallback) {
         setIsSimulatedMode(true);
-        setToastMessage('Backend offline: Loaded simulated PCAP stream reassembly dataset.');
+        setToastMessage('Simulation Mode: Displaying Forensic Telemetry');
         addLog('PCAP', `Forensic replay generated ${res.data.streams.length} reconstructed TCP streams (Simulation).`, 'warn');
       } else {
         addLog('PCAP', `Backend reassembled ${res.data.streams.length} TCP streams from live packet bytes.`, 'success');
@@ -193,7 +265,7 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `aegiscrypta_forensic_audit_${(scanData.domain || 'capture').replace(/\./g, '_')}_${Date.now()}.json`;
+    a.download = `aegiscrypta_forensic_payload_${(scanData.domain || 'capture').replace(/\./g, '_')}_${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     addLog('EXPORT', 'Raw JSON telemetry exported to local filesystem.', 'success');
@@ -226,7 +298,7 @@ export function App() {
   };
 
   return (
-    <div className="aegis-app-shell">
+    <div className="aegis-app-shell" data-theme={settings.theme} data-density={settings.density}>
       {/* Top Command Bar */}
       <Header
         domain={domain}
@@ -240,6 +312,7 @@ export function App() {
         checkingHealth={checkingHealth}
         onCheckHealth={handleCheckHealth}
         isSimulatedMode={isSimulatedMode}
+        onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
       {/* Main Dashboard Canvas */}
@@ -263,14 +336,14 @@ export function App() {
               onClick={handleExportPdf}
               disabled={isExportingPdf}
               className="export-action-btn primary"
-              title="Download or Print Defense Dossier PDF"
+              title="Download or Print Defense Dossier PDF Report"
             >
               {isExportingPdf ? (
                 <RefreshCw size={14} className="spinning" />
               ) : (
                 <Download size={14} />
               )}
-              <span>{isExportingPdf ? 'Generating PDF...' : 'Export Forensic PDF'}</span>
+              <span>{isExportingPdf ? 'Generating PDF...' : 'Export Forensic PDF Report'}</span>
             </button>
 
             <button
@@ -279,7 +352,7 @@ export function App() {
               title="Download Raw JSON Scan Payload"
             >
               <FileJson size={14} className="text-cyan-400" />
-              <span>Export Raw JSON</span>
+              <span>Download JSON Payload</span>
             </button>
           </div>
         </div>
@@ -307,6 +380,7 @@ export function App() {
               data={scanData}
               selectedSeverity={selectedSeverity}
               setSelectedSeverity={setSelectedSeverity}
+              aiDetail={settings.aiDetail}
             />
           </>
         ) : (
@@ -318,6 +392,20 @@ export function App() {
           />
         )}
       </main>
+
+      {/* Institutional Defense Footer */}
+      <Footer />
+
+      {/* Console Settings & Theme Configuration Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
+        backendOnline={backendOnline}
+        onTestPing={handleTestPing}
+        isPinging={isPinging}
+      />
 
       {/* Terminal Drawer */}
       <TerminalDrawer

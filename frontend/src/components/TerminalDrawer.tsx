@@ -86,10 +86,10 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({
             type="button"
             onClick={() => setIsPaused(!isPaused)}
             className={`term-ctrl-btn ${isPaused ? 'active-pause' : ''}`}
-            title={isPaused ? 'Resume auto-scrolling' : 'Pause log updates'}
+            title={isPaused ? 'Resume auto-scrolling' : 'Pause log stream'}
           >
             {isPaused ? <Play size={12} /> : <Pause size={12} />}
-            <span className="font-mono text-xs">{isPaused ? 'Resume' : 'Pause'}</span>
+            <span className="font-mono text-xs">{isPaused ? 'Resume Stream' : 'Pause Stream'}</span>
           </button>
 
           {/* Clear Logs Button */}
@@ -97,10 +97,10 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({
             type="button"
             onClick={onClearLogs}
             className="term-ctrl-btn"
-            title="Clear current log buffer"
+            title="Clear terminal buffer"
           >
             <Trash2 size={12} />
-            <span className="font-mono text-xs">Clear</span>
+            <span className="font-mono text-xs">Clear Terminal</span>
           </button>
 
           {/* Copy Logs Button */}
@@ -111,7 +111,7 @@ export const TerminalDrawer: React.FC<TerminalDrawerProps> = ({
             title="Copy log terminal content to clipboard"
           >
             {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-            <span className="font-mono text-xs">{copied ? 'Copied' : 'Copy'}</span>
+            <span className="font-mono text-xs">{copied ? 'Copied' : 'Copy Log to Clipboard'}</span>
           </button>
 
           {/* Minimize / Expand Toggle */}

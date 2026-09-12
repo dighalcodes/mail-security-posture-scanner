@@ -12,12 +12,13 @@ import {
   Zap,
   Sparkles
 } from 'lucide-react';
-import { FindingSeverity, ScanResponse, SecurityFinding } from '../types';
+import { AiDetailLevel, FindingSeverity, ScanResponse, SecurityFinding } from '../types';
 
 interface RemediationEngineProps {
   data: ScanResponse;
   selectedSeverity: FindingSeverity | 'ALL';
   setSelectedSeverity: (sev: FindingSeverity | 'ALL') => void;
+  aiDetail?: AiDetailLevel;
 }
 
 type ConfigTarget = 'DNS' | 'POSTFIX' | 'EXIM' | 'SENDMAIL';
@@ -25,7 +26,8 @@ type ConfigTarget = 'DNS' | 'POSTFIX' | 'EXIM' | 'SENDMAIL';
 export const RemediationEngine: React.FC<RemediationEngineProps> = ({
   data,
   selectedSeverity,
-  setSelectedSeverity
+  setSelectedSeverity,
+  aiDetail = 'verbose'
 }) => {
   const [activeConfigTab, setActiveConfigTab] = useState<Record<string, ConfigTarget>>({});
   const [copiedSnippetId, setCopiedSnippetId] = useState<string | null>(null);
@@ -168,12 +170,24 @@ export const RemediationEngine: React.FC<RemediationEngineProps> = ({
                 </div>
 
                 <div className="finding-body-text text-sm text-slate-300">
-                  <p>{finding.description}</p>
-                  {finding.recommendation && (
-                    <div className="finding-remediation-advice mt-2 font-mono text-xs">
-                      <strong className="text-cyan-400">Remediation Blueprint: </strong>
-                      <span className="text-slate-200">{finding.recommendation}</span>
+                  {aiDetail === 'executive' ? (
+                    <div className="executive-summary-box p-2.5 rounded bg-cyan-950/20 border border-cyan-800/30 text-xs">
+                      <div className="flex items-center gap-1.5 text-cyan-400 font-semibold mb-1">
+                        <Sparkles size={12} />
+                        <span>Executive Takeaway</span>
+                      </div>
+                      <p className="text-slate-200">{finding.recommendation || finding.description}</p>
                     </div>
+                  ) : (
+                    <>
+                      <p>{finding.description}</p>
+                      {finding.recommendation && (
+                        <div className="finding-remediation-advice mt-2 font-mono text-xs">
+                          <strong className="text-cyan-400">Remediation Blueprint: </strong>
+                          <span className="text-slate-200">{finding.recommendation}</span>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 

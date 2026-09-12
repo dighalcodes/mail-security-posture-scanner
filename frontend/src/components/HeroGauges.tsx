@@ -27,13 +27,13 @@ export const HeroGauges: React.FC<HeroGaugesProps> = ({
 }) => {
   const score = Math.max(0, Math.min(100, data.score));
   
-  // Grade calculation
+  // Grade calculation with exact semantic mappings
   const getGradeInfo = (score: number) => {
-    if (score >= 95) return { grade: 'A+', label: 'POSTURE HARDENED', color: '#10b981', ringClass: 'ring-emerald' };
-    if (score >= 85) return { grade: 'A', label: 'STRONGLY DEFENDED', color: '#10b981', ringClass: 'ring-emerald' };
-    if (score >= 70) return { grade: 'B', label: 'MODERATE EXPOSURE', color: '#06b6d4', ringClass: 'ring-cyan' };
-    if (score >= 50) return { grade: 'C', label: 'ELEVATED RISK', color: '#f59e0b', ringClass: 'ring-amber' };
-    return { grade: 'F', label: 'CRITICAL FAILURE', color: '#f43f5e', ringClass: 'ring-rose' };
+    if (score >= 90) return { grade: 'A+', label: 'POSTURE HARDENED', color: '#10b981', ringClass: 'ring-emerald', glowColor: 'rgba(16, 185, 129, 0.45)' };
+    if (score >= 80) return { grade: 'A', label: 'STRONGLY DEFENDED', color: '#10b981', ringClass: 'ring-emerald', glowColor: 'rgba(16, 185, 129, 0.45)' };
+    if (score >= 65) return { grade: 'B', label: 'MODERATE EXPOSURE', color: '#f59e0b', ringClass: 'ring-amber', glowColor: 'rgba(245, 158, 11, 0.45)' };
+    if (score >= 50) return { grade: 'C', label: 'ELEVATED RISK', color: '#f59e0b', ringClass: 'ring-amber', glowColor: 'rgba(245, 158, 11, 0.45)' };
+    return { grade: 'F', label: 'CRITICAL FAILURE', color: '#f43f5e', ringClass: 'ring-rose', glowColor: 'rgba(244, 63, 94, 0.45)' };
   };
 
   const gradeInfo = getGradeInfo(score);
@@ -73,7 +73,7 @@ export const HeroGauges: React.FC<HeroGaugesProps> = ({
   return (
     <section className="hero-gauges-grid" aria-label="Security Posture Summary">
       {/* 1. Cryptographic Security Score Gauge */}
-      <div className="hero-card gauge-primary-card">
+      <div className="hero-card gauge-primary-card p-5">
         <div className="hero-card-header">
           <div className="hero-card-title-group">
             <ShieldCheck size={16} className="text-indigo-400" />
@@ -94,7 +94,7 @@ export const HeroGauges: React.FC<HeroGaugesProps> = ({
                 strokeWidth="8"
                 fill="transparent"
               />
-              {/* Progress Value */}
+              {/* Progress Value with Glowing Filter */}
               <circle
                 className="gauge-progress-circle"
                 cx="50"
@@ -106,6 +106,7 @@ export const HeroGauges: React.FC<HeroGaugesProps> = ({
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
                 strokeLinecap="round"
+                style={{ filter: `drop-shadow(0 0 7px ${gradeInfo.glowColor})` }}
                 transform="rotate(-90 50 50)"
               />
             </svg>
