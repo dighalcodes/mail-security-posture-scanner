@@ -1,0 +1,15 @@
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+.vscode/
+
+# Environment variables & secrets
+.env
+*.env
+
+# Build directories
+target/
+node_modules/

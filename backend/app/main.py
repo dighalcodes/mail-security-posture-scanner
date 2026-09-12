@@ -15,6 +15,7 @@ from app.models import (
     ProtocolAuditResult,
     CryptographicPosture,
     SecurityFinding,
+    FindingSeverity,
     AiRiskScore,
     TlsAnomalyDetectionResult,
     PcapAnalysisResponse
@@ -39,13 +40,14 @@ app = FastAPI(
     version="3.0.0"
 )
 
-# Enable CORS for localhost:3000 and local frontend dev
+# Enable CORS for frontend clients
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
-        "localhost:3000",
         "*"
     ],
     allow_credentials=True,
@@ -69,53 +71,60 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-def verify_domain_resolvable(domain: str, timeout: float = 2.0) -> bool:
+# def verify_domain_resolvable(domain: str, timeout: float = 3.0) -> bool:
+#     """
+#     Verifies domain reachability with fallbacks to public DNS resolvers.
+#     Prevents local network/ISP timeouts from blocking scans.
+#     """
+#     resolver = get_dns_resolver(timeout=timeout)
+    
+#     # Configure public DNS fallback servers (Google / Cloudflare)
+#     resolver.nameservers = ['8.8.8.8', '1.1.1.1', '8.8.4.4']
+
+#     try:
+#         # Check primary DNS record types
+#         for record_type in ["SOA", "NS", "A", "MX"]:
+#             try:
+#                 resolver.resolve(domain, record_type)
+#                 return True
+#             except (dns.resolver.NoAnswer, dns.exception.Timeout):
+#                 continue
+
+#         return True
+
+#     except dns.resolver.NXDOMAIN:
+#         raise HTTPException(
+#             status_code=400,
+#             detail=f"Domain '{domain}' does not exist or could not be resolved (NXDOMAIN)."
+#         )
+#     except Exception:
+#         # Gracefully proceed with scan even if local DNS lookup times out
+#         return True
+
+def verify_domain_resolvable(domain: str, timeout: float = 3.0) -> bool:
     """
-    Verifies that the domain exists in DNS by checking SOA/NS/A records.
-    Raises HTTPException(400) if domain definitely does not exist (NXDOMAIN).
+    Verifies domain reachability with fallbacks to public DNS resolvers.
+    Bypasses NXDOMAIN errors to prevent blocking scans for restricted or custom targets.
     """
     resolver = get_dns_resolver(timeout=timeout)
+    
+    # Configure public DNS fallback servers (Google / Cloudflare)
+    resolver.nameservers = ['8.8.8.8', '1.1.1.1', '8.8.4.4']
 
     try:
-        try:
-            resolver.resolve(domain, "SOA")
-            return True
-        except (dns.resolver.NoAnswer, dns.exception.Timeout):
-            pass
-
-        try:
-            resolver.resolve(domain, "NS")
-            return True
-        except (dns.resolver.NoAnswer, dns.exception.Timeout):
-            pass
-
-        try:
-            resolver.resolve(domain, "A")
-            return True
-        except (dns.resolver.NoAnswer, dns.exception.Timeout):
-            pass
-
-        try:
-            resolver.resolve(domain, "MX")
-            return True
-        except (dns.resolver.NoAnswer, dns.exception.Timeout):
-            pass
+        # Check primary DNS record types
+        for record_type in ["SOA", "NS", "A", "MX"]:
+            try:
+                resolver.resolve(domain, record_type)
+                return True
+            except (dns.resolver.NoAnswer, dns.exception.Timeout, dns.resolver.NXDOMAIN):
+                continue
 
         return True
 
-    except dns.resolver.NXDOMAIN:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Domain '{domain}' does not exist or could not be resolved (NXDOMAIN)."
-        )
-    except dns.exception.Timeout:
+    except Exception:
+        # Gracefully proceed with scan even if local DNS lookup fails or times out
         return True
-    except Exception as e:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unable to resolve domain '{domain}': {str(e)}"
-        )
-
 
 def execute_security_scan(domain: str) -> Tuple[int, List[CheckResult], List[str], Optional[CryptographicPosture], List[SecurityFinding], AiRiskScore, TlsAnomalyDetectionResult, str]:
     """
