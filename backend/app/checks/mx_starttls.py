@@ -6,66 +6,65 @@ from app.models import CheckResult, CheckStatus
 from app.resolver import get_dns_resolver
 
 
-def check_starttls_capability(host: str, port: int = 25, timeout: float = 3.5) -> Dict[str, Any]:
+from app.crypto.tls_probe import probe_protocol_tls
+
+
+def check_starttls_capability(host: str, port: int = 25, timeout: float = 3.5, target_domain: Optional[str] = None) -> Dict[str, Any]:
     """
-    Attempts to connect to mail exchanger on port 25, send EHLO, and check for STARTTLS.
-    Gracefully catches timeouts, connection refusals, and network restrictions (e.g. ISP port 25 block).
+    Performs deep active STARTTLS probe on mail exchanger:
+    - Verifies EHLO advertising of STARTTLS
+    - Completes full TLS handshake
+    - Extracts negotiated TLS version, cipher suite, forward secrecy, and X.509 certificate
+    - Gracefully handles firewalls/ISP port 25 restrictions.
     """
-    sock = None
-    try:
-        sock = socket.create_connection((host, port), timeout=timeout)
-        sock.settimeout(timeout)
+    audit = probe_protocol_tls(
+        host=host,
+        port=port,
+        protocol="smtp",
+        use_starttls=True,
+        target_domain=target_domain,
+        timeout=timeout
+    )
 
-        # Read banner (e.g. 220 mx.example.com ESMTP ...)
-        banner = sock.recv(1024).decode("utf-8", errors="replace")
-
-        # Send EHLO
-        ehlo_cmd = "EHLO securemailscope.local\r\n"
-        sock.sendall(ehlo_cmd.encode("utf-8"))
-
-        # Read EHLO response
-        response = sock.recv(2048).decode("utf-8", errors="replace")
-
-        has_starttls = "STARTTLS" in response.upper()
+    if audit.tls_handshake and audit.tls_handshake.success:
+        cipher_dict = audit.tls_handshake.cipher.model_dump() if audit.tls_handshake.cipher else None
+        cert_dict = audit.tls_handshake.certificate.model_dump() if audit.tls_handshake.certificate else None
         return {
             "verified": True,
-            "starttls_supported": has_starttls,
-            "banner": banner.strip(),
-            "ehlo_response": response.strip(),
-            "message": "STARTTLS supported and verified." if has_starttls else "STARTTLS not advertised in EHLO response."
+            "starttls_supported": True,
+            "starttls_negotiated": audit.starttls_negotiated,
+            "banner": audit.banner or "",
+            "tls_version": audit.tls_handshake.negotiated_version,
+            "cipher_suite": cipher_dict,
+            "certificate": cert_dict,
+            "findings": [f.model_dump() for f in audit.findings],
+            "message": f"STARTTLS verified successfully using {audit.tls_handshake.negotiated_version} ({cipher_dict.get('name') if cipher_dict else 'unknown cipher'})."
         }
-
-    except (socket.timeout, TimeoutError):
+    elif audit.starttls_advertised is False:
+        return {
+            "verified": True,
+            "starttls_supported": False,
+            "starttls_negotiated": False,
+            "banner": audit.banner or "",
+            "message": "STARTTLS not advertised in EHLO response.",
+            "findings": [f.model_dump() for f in audit.findings]
+        }
+    elif audit.status == CheckStatus.UNKNOWN or "timed out" in (audit.tls_handshake.error_message or "").lower():
         return {
             "verified": False,
             "starttls_supported": None,
             "error_type": "timeout",
-            "message": "Outbound port 25 connection timed out (likely blocked by network/hosting provider firewall)."
+            "message": "Outbound port 25 connection timed out (likely restricted by network/ISP firewall).",
+            "findings": [f.model_dump() for f in audit.findings]
         }
-    except (ConnectionRefusedError, socket.gaierror, OSError) as e:
-        return {
-            "verified": False,
-            "starttls_supported": None,
-            "error_type": "network_restriction",
-            "message": f"Could not verify STARTTLS due to network restriction / unreachable port 25: {str(e)}"
-        }
-    except Exception as e:
+    else:
         return {
             "verified": False,
             "starttls_supported": None,
             "error_type": "exception",
-            "message": f"Could not verify STARTTLS: {str(e)}"
+            "message": f"Could not complete TLS handshake: {audit.tls_handshake.error_message if audit.tls_handshake else 'Unknown error'}",
+            "findings": [f.model_dump() for f in audit.findings]
         }
-    finally:
-        if sock:
-            try:
-                sock.sendall(b"QUIT\r\n")
-            except Exception:
-                pass
-            try:
-                sock.close()
-            except Exception:
-                pass
 
 
 def check_mx_starttls(domain: str, timeout: float = 4.0) -> CheckResult:
@@ -157,7 +156,7 @@ def check_mx_starttls(domain: str, timeout: float = 4.0) -> CheckResult:
         )
 
     top_mx = valid_mx_list[0]["exchange"]
-    starttls_info = check_starttls_capability(top_mx)
+    starttls_info = check_starttls_capability(top_mx, timeout=timeout, target_domain=domain)
 
     details: Dict[str, Any] = {
         "found_mx": True,

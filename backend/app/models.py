@@ -11,6 +11,131 @@ class CheckStatus(str, Enum):
     UNKNOWN = "unknown"
 
 
+class FindingSeverity(str, Enum):
+    CRITICAL = "CRITICAL"
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+    INFO = "INFO"
+
+
+class SecurityFinding(BaseModel):
+    title: str = Field(..., description="Short title of the finding")
+    severity: FindingSeverity = Field(..., description="Finding severity level")
+    category: str = Field(..., description="Category e.g. TLS, Certificate, Cipher, Protocol, DNS, AI-Anomaly")
+    description: str = Field(..., description="Detailed explanation of the risk or finding")
+    recommendation: Optional[str] = Field(None, description="Actionable mitigation guidance")
+
+
+class CertificateInfo(BaseModel):
+    subject_cn: Optional[str] = None
+    issuer_cn: Optional[str] = None
+    subject_dn: str
+    issuer_dn: str
+    serial_number: str
+    valid_from: str
+    valid_to: str
+    days_until_expiry: int
+    is_expired: bool
+    is_self_signed: bool
+    public_key_algorithm: str
+    key_size_bits: Optional[int] = None
+    signature_algorithm: str
+    san_list: List[str] = Field(default_factory=list)
+    matches_domain: Optional[bool] = None
+    warnings: List[str] = Field(default_factory=list)
+
+
+class CipherSuiteInfo(BaseModel):
+    name: str
+    tls_version: str
+    key_exchange: str
+    forward_secrecy: bool
+    encryption: str
+    mac: Optional[str] = None
+    bits: Optional[int] = None
+    is_weak: bool = False
+    weak_reasons: List[str] = Field(default_factory=list)
+
+
+class TlsHandshakeResult(BaseModel):
+    success: bool
+    negotiated_version: Optional[str] = None
+    cipher: Optional[CipherSuiteInfo] = None
+    certificate: Optional[CertificateInfo] = None
+    alpn_selected: Optional[str] = None
+    error_message: Optional[str] = None
+
+
+class ProtocolAuditResult(BaseModel):
+    protocol: str = Field(..., description="SMTP, IMAP, or POP3")
+    host: str
+    port: int
+    service_type: str = Field(..., description="STARTTLS or Direct TLS")
+    banner: Optional[str] = None
+    starttls_advertised: Optional[bool] = None
+    starttls_negotiated: Optional[bool] = None
+    tls_handshake: Optional[TlsHandshakeResult] = None
+    findings: List[SecurityFinding] = Field(default_factory=list)
+    status: CheckStatus = CheckStatus.UNKNOWN
+
+
+class CryptographicPosture(BaseModel):
+    crypto_score: int = Field(..., ge=0, le=100, description="Cryptographic posture score (0-100)")
+    grade: str = Field(..., description="A+, A, B, C, D, or F")
+    protocols_audited: List[ProtocolAuditResult] = Field(default_factory=list)
+    forward_secrecy_supported: bool = False
+    weak_ciphers_found: bool = False
+    deprecated_tls_found: bool = False
+    certificate_issues_found: bool = False
+    prioritized_findings: List[SecurityFinding] = Field(default_factory=list)
+
+
+class AiRiskScore(BaseModel):
+    risk_score: int = Field(..., ge=0, le=100, description="AI Cryptographic Risk Score (0-100, where 0 is safest and 100 is critical risk)")
+    risk_level: str = Field(..., description="LOW, MEDIUM, HIGH, or CRITICAL")
+    confidence: float = Field(..., description="Model confidence level (0.0 - 1.0)")
+    risk_factors: List[str] = Field(default_factory=list)
+    mitigation_priority: List[str] = Field(default_factory=list)
+
+
+class TlsAnomalyDetectionResult(BaseModel):
+    anomaly_detected: bool
+    anomaly_score: float = Field(..., description="Anomaly score (-1.0 to 1.0)")
+    confidence: float
+    detected_anomalies: List[str] = Field(default_factory=list)
+    suspicious_indicators: List[str] = Field(default_factory=list)
+
+
+class TcpStreamSummary(BaseModel):
+    stream_id: int
+    client_ip: str
+    client_port: int
+    server_ip: str
+    server_port: int
+    protocol: str
+    packet_count: int
+    client_bytes: int
+    server_bytes: int
+    starttls_detected: bool = False
+    tls_handshake_detected: bool = False
+    tls_version: Optional[str] = None
+    cipher_suite: Optional[str] = None
+    certificate_extracted: bool = False
+    certificate_info: Optional[CertificateInfo] = None
+    findings: List[SecurityFinding] = Field(default_factory=list)
+
+
+class PcapAnalysisResponse(BaseModel):
+    filename: str
+    total_packets: int
+    total_tcp_streams: int
+    identified_protocols: List[str]
+    streams: List[TcpStreamSummary]
+    summary_findings: List[SecurityFinding]
+    processed_at: str
+
+
 class CheckResult(BaseModel):
     name: str = Field(..., description="Name of the check (e.g., SPF, DMARC, DKIM, MX & STARTTLS)")
     status: CheckStatus = Field(..., description="pass, warn, fail, or unknown")
@@ -25,23 +150,30 @@ class ScanRequest(BaseModel):
     @classmethod
     def clean_and_validate_domain(cls, v: str) -> str:
         domain = v.strip().lower()
-        # Remove protocol if user typed http:// or https://
         domain = re.sub(r"^https?://", "", domain)
-        # Remove trailing path or query
         domain = domain.split("/")[0].split("?")[0].split(":")[0]
-        # Remove email username if user typed user@domain.com
         if "@" in domain:
             domain = domain.split("@")[-1]
 
-        # Domain regex validation
         domain_pattern = r"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$"
         if not re.match(domain_pattern, domain):
             raise ValueError(f"Invalid domain name format: '{v}'")
         return domain
 
 
+class CryptoProbeRequest(BaseModel):
+    host: str = Field(..., description="Hostname or IP to probe (e.g. smtp.gmail.com)")
+    port: int = Field(25, ge=1, le=65535, description="Port number (e.g. 25, 465, 587, 993, 995, 143, 110)")
+    protocol: str = Field("smtp", description="smtp, imap, or pop3")
+    use_starttls: bool = Field(True, description="Whether to perform STARTTLS or direct TLS")
+
+
 class ScanResponse(BaseModel):
     domain: str
     score: int = Field(..., ge=0, le=100, description="Overall email security posture score (0-100)")
     checks: List[CheckResult]
+    crypto_posture: Optional[CryptographicPosture] = None
+    ai_risk_score: Optional[AiRiskScore] = None
+    anomaly_detection: Optional[TlsAnomalyDetectionResult] = None
+    prioritized_findings: List[SecurityFinding] = Field(default_factory=list)
     scanned_at: str
