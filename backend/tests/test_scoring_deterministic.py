@@ -58,15 +58,39 @@ def test_perfect_domain_score_and_grade():
 
 
 def test_deductions_rubric():
-    # 1. No SPF: -15, No DMARC: -25, Missing STARTTLS: -30, Missing MTA-STS/DANE: -10, No PQC: -5
-    # Total score = 100 - 15 - 25 - 30 - 10 - 5 = 15 (Grade F)
+    # 1. Broken STARTTLS with published MX:
+    # No SPF: -15, No DMARC: -25, Broken STARTTLS: -25, Missing MTA-STS/DANE: -10, No PQC: -5
+    # Total score = 100 - 15 - 25 - 25 - 10 - 5 = 20 (Grade F)
     checks = [
         CheckResult(name="SPF", status=CheckStatus.FAIL, details={"record_value": "No record published"}),
         CheckResult(name="DMARC", status=CheckStatus.FAIL, details={"record_value": "No record published"}),
         CheckResult(name="MTA-STS", status=CheckStatus.WARN, details={"record_value": "No record published"}),
         CheckResult(name="DANE/TLSA", status=CheckStatus.WARN, details={"record_value": "No record published"})
     ]
+    broken_audit = ProtocolAuditResult(
+        protocol="SMTP",
+        host="mail.empty.com",
+        port=25,
+        service_type="STARTTLS",
+        tls_handshake=TlsHandshakeResult(success=False, error="Connection refused")
+    )
     posture = CryptographicPosture(
+        crypto_score=0,
+        grade="F",
+        protocols_audited=[broken_audit],
+        forward_secrecy_supported=False,
+        weak_ciphers_found=False,
+        deprecated_tls_found=False,
+        certificate_issues_found=False
+    )
+    score, grade, _, _ = calculate_posture_score(checks=checks, domain="empty.com", crypto_posture=posture)
+    assert score == 20
+    assert grade == "F"
+
+    # 2. Apex domain with no published MX (like defense.gov.in):
+    # No SPF: -15, No DMARC: -25, No MX/STARTTLS: 0 (not a mail exchanger), Missing MTA-STS: -10, No PQC: -5
+    # Total score = 100 - 15 - 25 - 10 - 5 = 45 (Grade F)
+    no_mx_posture = CryptographicPosture(
         crypto_score=0,
         grade="F",
         protocols_audited=[],
@@ -75,14 +99,14 @@ def test_deductions_rubric():
         deprecated_tls_found=False,
         certificate_issues_found=False
     )
-    score, grade, _, _ = calculate_posture_score(checks=checks, domain="empty.com", crypto_posture=posture)
-    assert score == 15
-    assert grade == "F"
+    score_apex, grade_apex, _, _ = calculate_posture_score(checks=checks, domain="defense.gov.in", crypto_posture=no_mx_posture)
+    assert score_apex == 45
+    assert grade_apex == "F"
 
 
 def test_softfail_and_pnone_deductions():
-    # Softfail SPF: -5, DMARC p=none: -15, Valid TLS 1.3 STARTTLS: 0, MTA-STS PASS: 0, No PQC: -5
-    # Total = 100 - 5 - 15 - 5 = 75 (Grade B)
+    # Softfail SPF: -5, DMARC p=none: -10, Valid TLS 1.3 STARTTLS: 0, MTA-STS PASS: 0, No PQC: -5
+    # Total = 100 - 5 - 10 - 5 = 80 (Grade A)
     checks = [
         CheckResult(name="SPF", status=CheckStatus.PASS, details={"policy": "softfail (~all)", "record_value": "v=spf1 ~all"}),
         CheckResult(name="DMARC", status=CheckStatus.WARN, details={"policy": "none (100%)", "record_value": "v=DMARC1; p=none;"}),
@@ -111,8 +135,8 @@ def test_softfail_and_pnone_deductions():
         tls_handshake=handshake
     )
     posture = CryptographicPosture(
-        crypto_score=75,
-        grade="B",
+        crypto_score=80,
+        grade="A",
         protocols_audited=[audit],
         forward_secrecy_supported=True,
         weak_ciphers_found=False,
@@ -120,8 +144,8 @@ def test_softfail_and_pnone_deductions():
         certificate_issues_found=False
     )
     score, grade, _, _ = calculate_posture_score(checks=checks, domain="example.com", crypto_posture=posture)
-    assert score == 75
-    assert grade == "B"
+    assert score == 80
+    assert grade == "A"
 
 
 def test_quarantine_and_tls12_deductions():

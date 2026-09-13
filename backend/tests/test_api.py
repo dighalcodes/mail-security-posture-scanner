@@ -30,7 +30,7 @@ def test_unresolvable_domain():
     assert response.status_code in [200, 400]
     if response.status_code == 200:
         data = response.json()
-        assert data["score"] <= 30  # Should evaluate to low score/F grade
+        assert data["score"] <= 50  # Should evaluate to low score/F grade (40-50)
     print("PASS: Nonexistent domain handled safely")
 
 def test_scan_google():

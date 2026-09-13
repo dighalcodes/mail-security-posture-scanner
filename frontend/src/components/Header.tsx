@@ -27,10 +27,9 @@ interface HeaderProps {
 }
 
 export const PRESET_DOMAINS = [
-  { domain: 'defense.gov.in', label: 'defense.gov.in', tag: 'PQC Military' },
+  { domain: 'defense.gov.in', label: 'defense.gov.in', tag: 'Apex Zone' },
   { domain: 'rbi.org.in', label: 'rbi.org.in', tag: 'BFSI Strict' },
-  { domain: 'gmail.com', label: 'gmail.com', tag: 'Global Tech' },
-  { domain: 'legacy-bank-test.local', label: 'legacy-bank-test.local', tag: 'Vulnerable' }
+  { domain: 'gmail.com', label: 'gmail.com', tag: 'Global Tech' }
 ];
 
 export const Header: React.FC<HeaderProps> = ({

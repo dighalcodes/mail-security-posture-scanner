@@ -4,7 +4,7 @@ from typing import List, Optional
 
 DEFAULT_DNS_SERVERS = ["8.8.8.8", "1.1.1.1", "9.9.9.9"]
 
-def get_dns_resolver(timeout: float = 2.0, lifetime: float = 3.0) -> dns.resolver.Resolver:
+def get_dns_resolver(timeout: float = 2.0, lifetime: float = 3.5) -> dns.resolver.Resolver:
     """
     Returns a configured dnspython Resolver with public upstream nameservers
     (8.8.8.8, 1.1.1.1, 9.9.9.9) for resilient, fast, consistent lookups across all environments.
@@ -36,7 +36,7 @@ def clean_txt_rdata(rdata) -> str:
     return cleaned
 
 
-def resolve_txt_records(domain: str, timeout: float = 2.0, lifetime: float = 3.0) -> List[str]:
+def resolve_txt_records(domain: str, timeout: float = 2.0, lifetime: float = 3.5) -> List[str]:
     """
     Resolves TXT records for a domain with public nameserver fallback.
     Returns cleaned strings. Returns empty list on NXDOMAIN / NoAnswer.
@@ -51,7 +51,7 @@ def resolve_txt_records(domain: str, timeout: float = 2.0, lifetime: float = 3.0
         return []
 
 
-def resolve_mx_hosts(domain: str, timeout: float = 2.0, lifetime: float = 3.0) -> List[str]:
+def resolve_mx_hosts(domain: str, timeout: float = 2.0, lifetime: float = 3.5) -> List[str]:
     """
     Resolves MX records sorted by preference for a domain.
     Returns sorted list of MX hostnames without trailing dot.

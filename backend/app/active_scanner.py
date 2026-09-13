@@ -225,6 +225,7 @@ def check_dmarc(domain: str, timeout: float = 2.0) -> CheckResult:
                 details={
                     "record_host": dmarc_host,
                     "record_value": "No record published",
+                    "dmarc_present": False,
                     "policy": "none",
                     "message": f"No DMARC record published at {dmarc_host}."
                 },
@@ -259,7 +260,9 @@ def check_dmarc(domain: str, timeout: float = 2.0) -> CheckResult:
             details={
                 "record_host": dmarc_host,
                 "record_value": dmarc_txt,
-                "policy": f"{p} ({pct}%)",
+                "dmarc_present": True,
+                "policy": p,
+                "policy_display": f"{p} ({pct}%)",
                 "subdomain_policy": sp,
                 "enforcement": enforcement,
                 "rua": rua,
@@ -274,6 +277,8 @@ def check_dmarc(domain: str, timeout: float = 2.0) -> CheckResult:
             details={
                 "record_host": dmarc_host,
                 "record_value": "No record published",
+                "dmarc_present": False,
+                "policy": "none",
                 "message": f"No DMARC record published at {dmarc_host}."
             },
             recommendation=f"Publish a DMARC policy at '{dmarc_host}'."
@@ -285,6 +290,8 @@ def check_dmarc(domain: str, timeout: float = 2.0) -> CheckResult:
             details={
                 "record_host": dmarc_host,
                 "record_value": "No record published",
+                "dmarc_present": False,
+                "policy": "none",
                 "message": f"DMARC DNS lookup returned no records at {dmarc_host}."
             },
             recommendation=f"Publish a DMARC policy at '{dmarc_host}'."

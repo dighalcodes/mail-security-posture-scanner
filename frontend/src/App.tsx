@@ -22,7 +22,7 @@ import {
   checkBackendHealth,
   fetchPdfReport
 } from './api';
-import { mockScanResponse, mockPcapAnalysis, getMockScanData } from './mockData';
+import { mockPcapAnalysis } from './mockData';
 
 // Component imports
 import { Header } from './components/Header';
@@ -46,10 +46,10 @@ interface LogEntry {
 }
 
 export function App() {
-  const [domain, setDomain] = useState<string>('defense.nic.in');
+  const [domain, setDomain] = useState<string>('defense.gov.in');
   const [activeMode, setActiveMode] = useState<'domain' | 'pcap'>('domain');
   const [scanState, setScanState] = useState<ScanState>('IDLE');
-  const [scanData, setScanData] = useState<ScanResponse>(() => getMockScanData('defense.nic.in'));
+  const [scanData, setScanData] = useState<ScanResponse | null>(null);
   const [pcapData, setPcapData] = useState<PcapAnalysisResponse | null>(mockPcapAnalysis);
   const [selectedSeverity, setSelectedSeverity] = useState<FindingSeverity | 'ALL'>('ALL');
 
@@ -76,7 +76,7 @@ export function App() {
   // Backend connection state
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
-  const [isSimulatedMode, setIsSimulatedMode] = useState(true);
+  const [isSimulatedMode, setIsSimulatedMode] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   
   // Terminal Logs State
@@ -85,14 +85,14 @@ export function App() {
       id: 'init-1',
       timestamp: new Date().toLocaleTimeString(),
       phase: 'SYS',
-      text: 'AegisCrypta v3.0 Defense Platform initialized.',
+      text: 'AegisCrypta ESPM Forensics Platform initialized in live operational mode.',
       level: 'info'
     },
     {
       id: 'init-2',
       timestamp: new Date().toLocaleTimeString(),
       phase: 'SYS',
-      text: 'Autonomous AI Risk Synthesizer & FIPS 203 PQC engine loaded.',
+      text: 'Resilient Multi-Port (25/587/465/443) Engine & FIPS 203 PQC evaluator ready.',
       level: 'success'
     }
   ]);
@@ -111,9 +111,9 @@ export function App() {
       setToastMessage(null);
       addLog('API', 'Backend connected at http://localhost:8000', 'success');
     } else {
-      setIsSimulatedMode(true);
-      setToastMessage('Simulation Mode: Displaying Forensic Telemetry');
-      addLog('API', 'Backend unreachable on port 8000. Simulation mode active.', 'warn');
+      setIsSimulatedMode(false);
+      setToastMessage('Backend Unreachable: AegisCrypta API is offline. Ensure uvicorn is running on port 8000.');
+      addLog('API', 'Backend unreachable on port 8000.', 'warn');
     }
   }, []);
 
@@ -164,7 +164,7 @@ export function App() {
       }
     } catch (err: any) {
       setBackendOnline(false);
-      addLog('API', `Endpoint probe error (${err?.message || 'timeout/refused'}). Retaining simulation mode.`, 'error');
+      addLog('API', `Endpoint probe error (${err?.message || 'timeout/refused'}).`, 'error');
     } finally {
       setIsPinging(false);
     }
@@ -188,25 +188,24 @@ export function App() {
   // Ref to track latest scan invocation and prevent race conditions
   const scanCounterRef = React.useRef(0);
 
-
-  // Run Domain Scan with Concurrent API Execution & Progressive Telemetry
+  // Run Domain Scan with Concurrent API Execution & Synchronized 5-Phase Telemetry
   const handleRunDomainScan = async (targetDomain?: string) => {
     const target = (targetDomain || domain).trim();
     if (!target) return;
 
     const currentScanId = ++scanCounterRef.current;
     setScanState('SCANNING');
-    setCurrentPhaseText('Phase [1/5] DNS Discovery...');
+    setCurrentPhaseText('Phase 1: Upstream Public DNS Discovery...');
 
-    // Initiate backend API call concurrently with telemetry stream animation
+    // Initiate backend API call concurrently with synchronized telemetry log animation
     const scanPromise = scanDomain(target);
 
     const phases = [
-      { phase: '[1/5]', text: '[1/5] DNSSEC & Identity Resolution (SPF, DKIM, DMARC, MTA-STS, TLSA)...' },
-      { phase: '[2/5]', text: '[2/5] TCP Stream & Protocol Detection (SMTP/IMAP/POP3 STARTTLS)...' },
-      { phase: '[3/5]', text: '[3/5] X.509 Certificate Chain & SHA-256 Fingerprint Extraction...' },
-      { phase: '[4/5]', text: '[4/5] Cipher Suite & Post-Quantum (ML-KEM / Kyber) Handshake Audit...' },
-      { phase: '[5/5]', text: '[5/5] Synthesizing AI Risk Matrix & SOC Remediation Playbook...' }
+      { phase: '[1/5]', text: 'Phase 1: Upstream Public DNS Discovery (MX, SPF, DMARC, MTA-STS)...' },
+      { phase: '[2/5]', text: 'Phase 2: Multi-Port SMTP & TLS Probe (Ports 25/587/465/443)...' },
+      { phase: '[3/5]', text: 'Phase 3: X.509 Certificate Chain & SHA-256 Fingerprint Extraction...' },
+      { phase: '[4/5]', text: 'Phase 4: Cipher Suite & PQC Readiness Audit (ML-KEM / Kyber)...' },
+      { phase: '[5/5]', text: 'Phase 5: Deterministic Posture Scoring & AI Remediation Synthesis...' }
     ];
 
     // Stream logs progressively
@@ -214,7 +213,7 @@ export function App() {
       if (currentScanId !== scanCounterRef.current) return;
       setCurrentPhaseText(phases[i].phase);
       addLog(phases[i].phase, phases[i].text, 'info');
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, 160));
     }
 
     try {
@@ -336,20 +335,22 @@ export function App() {
         <div className="report-action-toolbar">
           <div className="toolbar-info">
             <span className="text-slate-400">Target:</span>
-            <span className="text-cyan-300 font-semibold">{scanData.domain}</span>
+            <span className="text-cyan-300 font-semibold">{scanData ? scanData.domain : 'Awaiting Input'}</span>
             <span className="text-slate-600">|</span>
             <span className="text-slate-400">Score:</span>
-            <span className="text-emerald-400 font-bold">{scanData.score}/100</span>
+            <span className={scanData ? "text-emerald-400 font-bold" : "text-slate-500 font-bold"}>
+              {scanData ? `${scanData.score}/100` : '--/100'}
+            </span>
             <span className="text-slate-600">|</span>
             <span className="text-slate-500 font-mono text-[11px]">
-              Last Audit: {new Date(scanData.scanned_at).toLocaleString()}
+              {scanData ? `Last Audit: ${new Date(scanData.scanned_at).toLocaleString()}` : 'Status: Standby'}
             </span>
           </div>
 
           <div className="toolbar-buttons-group">
             <button
               onClick={handleExportPdf}
-              disabled={isExportingPdf}
+              disabled={!scanData || isExportingPdf}
               className="export-action-btn primary"
               title="Download or Print Defense Dossier PDF Report"
             >
@@ -363,6 +364,7 @@ export function App() {
 
             <button
               onClick={handleExportJson}
+              disabled={!scanData}
               className="export-action-btn"
               title="Download Raw JSON Scan Payload"
             >
@@ -373,31 +375,99 @@ export function App() {
         </div>
 
         {activeMode === 'domain' ? (
-          <>
-            {/* 1. Hero Summary Gauges */}
-            <HeroGauges
-              data={scanData}
-              selectedSeverity={selectedSeverity}
-              onSelectSeverity={(sev) => setSelectedSeverity(sev)}
-            />
+          scanData ? (
+            <>
+              {/* 1. Hero Summary Gauges */}
+              <HeroGauges
+                data={scanData}
+                selectedSeverity={selectedSeverity}
+                onSelectSeverity={(sev) => setSelectedSeverity(sev)}
+              />
 
-            {/* 2. Protocol & DNS Authority Matrix */}
-            <ProtocolMatrix data={scanData} />
+              {/* 2. Protocol & DNS Authority Matrix */}
+              <ProtocolMatrix data={scanData} />
 
-            {/* 3. SMTP Handshake & Cipher Suite Inspector */}
-            <HandshakeTable data={scanData} />
+              {/* 3. SMTP Handshake & Cipher Suite Inspector */}
+              <HandshakeTable data={scanData} />
 
-            {/* 4. X.509 Certificate Chain Inspector */}
-            <CertificateInspector data={scanData} />
+              {/* 4. X.509 Certificate Chain Inspector */}
+              <CertificateInspector data={scanData} />
 
-            {/* 5. Interactive AI Remediation & Configuration Engine */}
-            <RemediationEngine
-              data={scanData}
-              selectedSeverity={selectedSeverity}
-              setSelectedSeverity={setSelectedSeverity}
-              aiDetail={settings.aiDetail}
-            />
-          </>
+              {/* 5. Interactive AI Remediation & Configuration Engine */}
+              <RemediationEngine
+                data={scanData}
+                selectedSeverity={selectedSeverity}
+                setSelectedSeverity={setSelectedSeverity}
+                aiDetail={settings.aiDetail}
+              />
+            </>
+          ) : (
+            <div className="awaiting-domain-hero border border-[#1e293b] rounded-2xl bg-[#090e1a]/80 backdrop-blur-md p-10 text-center my-6 shadow-2xl relative overflow-hidden">
+              <div className="max-w-2xl mx-auto flex flex-col items-center">
+                <div className="h-16 w-16 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 mb-6 shadow-lg shadow-cyan-500/10">
+                  <Shield size={36} />
+                </div>
+                <h2 className="text-2xl font-black text-slate-100 tracking-wide uppercase mb-3">
+                  Awaiting Target Domain
+                </h2>
+                <p className="text-slate-400 text-sm leading-relaxed mb-8">
+                  Select an institutional preset below or enter any domain in the command bar above to initiate a live multi-port cryptographic audit across upstream DNS, SMTP STARTTLS (25/587/465/443), and post-quantum key exchange posture.
+                </p>
+
+                {/* Quick Presets */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 w-full mb-10">
+                  {[
+                    { domain: 'defense.gov.in', desc: 'Apex Zone (NXDOMAIN safe)', tag: 'Gov / Apex' },
+                    { domain: 'rbi.org.in', desc: 'Strict SPF / Reject DMARC', tag: 'BFSI Strict' },
+                    { domain: 'gmail.com', desc: 'MTA-STS / TLS 1.3 / DMARC', tag: 'Global Tech' }
+                  ].map((preset) => (
+                    <button
+                      key={preset.domain}
+                      onClick={() => {
+                        setDomain(preset.domain);
+                        handleRunDomainScan(preset.domain);
+                      }}
+                      className="flex flex-col items-start p-4 rounded-xl border border-[#1e293b] bg-[#0c1322] hover:bg-[#131d33] hover:border-cyan-500/50 transition-all text-left group shadow-xs cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between w-full mb-1.5">
+                        <span className="font-mono text-xs font-bold text-cyan-300 group-hover:text-cyan-200">
+                          {preset.domain}
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-800/40 text-cyan-400 font-mono">
+                          {preset.tag}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-400">
+                        {preset.desc}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* 5-Phase Pipeline Preview */}
+                <div className="w-full border-t border-[#1e293b] pt-8">
+                  <div className="text-[11px] font-mono text-slate-400 uppercase tracking-widest mb-4">
+                    Deterministic 5-Phase Inspection Pipeline
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-left">
+                    {[
+                      { phase: '01', title: 'Public DNS', desc: 'MX, SPF, DMARC, MTA-STS' },
+                      { phase: '02', title: 'Multi-Port Probe', desc: 'Ports 25 / 587 / 465 / 443' },
+                      { phase: '03', title: 'X.509 Chain', desc: 'SANs & SHA-256 Fingerprint' },
+                      { phase: '04', title: 'PQC Audit', desc: 'ML-KEM / Kyber & Ciphers' },
+                      { phase: '05', title: 'Math Scoring', desc: 'Deterministic 0-100 Rubric' }
+                    ].map((step) => (
+                      <div key={step.phase} className="p-3 rounded-lg bg-[#0c121e] border border-[#1e293b]/70">
+                        <div className="text-cyan-400 font-mono text-[10px] font-bold">{step.phase}</div>
+                        <div className="text-slate-200 text-xs font-semibold mt-0.5">{step.title}</div>
+                        <div className="text-slate-400 text-[10px] mt-1 leading-tight">{step.desc}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
         ) : (
           /* Passive PCAP Forensic View */
           <PcapForensicsView

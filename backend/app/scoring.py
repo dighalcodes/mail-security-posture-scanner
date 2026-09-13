@@ -149,7 +149,7 @@ def calculate_posture_score(
             if spf.recommendation:
                 recommendations.append(spf.recommendation)
 
-    # 2. DMARC Deductions: p=reject (+0) | p=quarantine (-5) | p=none (-15) | Missing (-25)
+    # 2. DMARC Deductions: Missing DMARC (-25 pts), p=none monitoring mode (-10 pts), p=quarantine (-5 pts), p=reject (+0)
     dmarc = check_map.get("DMARC")
     if not dmarc or dmarc.status in [CheckStatus.FAIL, CheckStatus.UNKNOWN] or (isinstance(dmarc.details, dict) and dmarc.details.get("record_value") == "No record published"):
         score -= 25
@@ -161,7 +161,7 @@ def calculate_posture_score(
         pol = str(details.get("policy", "")).lower()
         enf = str(details.get("enforcement", "")).lower()
         if "p=none" in val or "none" in pol or "monitoring" in enf:
-            score -= 15
+            score -= 10
             if dmarc.recommendation:
                 recommendations.append(dmarc.recommendation)
         elif "p=quarantine" in val or "quarantine" in pol or "quarantine" in enf:
@@ -173,11 +173,20 @@ def calculate_posture_score(
             pass
 
     # 3. Protocol & TLS Cryptographic Evaluation
-    # STARTTLS / Encryption: TLS 1.3 (+0) | TLS 1.2 (-5) | Missing/Insecure (-30)
+    # STARTTLS / Encryption: TLS 1.3 (+0) | TLS 1.2 (-5) | Missing/Broken STARTTLS (-25)
     audited = crypto_posture.protocols_audited if crypto_posture else []
     successful_handshakes = [
         a.tls_handshake for a in audited if a.tls_handshake and a.tls_handshake.success
     ]
+
+    # Check if domain has published MX hosts
+    has_published_mx = any(
+        a.host != domain or (a.tls_handshake and a.tls_handshake.success)
+        for a in audited
+    )
+    if not has_published_mx and not audited:
+        mx_check = check_map.get("MX & STARTTLS")
+        has_published_mx = mx_check and mx_check.status != CheckStatus.FAIL
 
     has_valid_starttls = len(successful_handshakes) > 0
     has_tls_13 = False
@@ -213,9 +222,9 @@ def calculate_posture_score(
         has_valid_starttls = True
         has_tls_12 = True
 
-    # STARTTLS / Encryption: TLS 1.3 (+0) | TLS 1.2 (-5) | Missing/Insecure (-30)
-    if not has_valid_starttls:
-        score -= 30
+    # Missing / Broken STARTTLS or Insecure Cipher: -25 pts (applicable when mail exchange is present)
+    if has_published_mx and not has_valid_starttls:
+        score -= 25
         recommendations.append("Mandate opportunistic or enforced STARTTLS with modern TLS 1.2+ on all inbound mail exchangers.")
     elif has_deprecated_tls:
         score -= 20
