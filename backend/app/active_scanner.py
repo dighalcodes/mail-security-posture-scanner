@@ -424,12 +424,12 @@ def check_dane_tlsa(domain: str, mx_host: Optional[str] = None, timeout: float =
         )
 
 
-def probe_mx_starttls_and_pqc(domain: str, timeout: float = 3.0) -> Tuple[List[ProtocolAuditResult], List[SecurityFinding]]:
+def probe_mx_starttls_and_pqc(domain: str, timeout: float = 2.5) -> Tuple[List[ProtocolAuditResult], List[SecurityFinding]]:
     """
     Probes MX hosts using raw socket connections with multi-port sequential probe & SNI fallback:
     - Queries MX records.
     - Sequentially probes candidate ports per MX host:
-      1) Port 25 (Standard SMTP + STARTTLS) with a 3-second timeout
+      1) Port 25 (Standard SMTP + STARTTLS) with a 2.5-second timeout
       2) If Port 25 fails/times out, try Port 587 (Submission + STARTTLS)
       3) If Port 587 fails, try Port 465 (Implicit TLS via ssl.create_default_context().wrap_socket)
       4) If all direct SMTP ports time out (ISP firewall block), fallback to checking the domain's
@@ -444,14 +444,14 @@ def probe_mx_starttls_and_pqc(domain: str, timeout: float = 3.0) -> Tuple[List[P
     findings: List[SecurityFinding] = []
 
     for host in mx_hosts[:2]:  # Probe up to top 2 MX hosts
-        # 1. Try Port 25 (Standard SMTP + STARTTLS) with a 3-second timeout
+        # 1. Try Port 25 (Standard SMTP + STARTTLS) with a 2.5-second timeout
         audit = probe_protocol_tls(
             host=host,
             port=25,
             protocol="smtp",
             use_starttls=True,
             target_domain=domain,
-            timeout=3.0
+            timeout=2.5
         )
 
         # 2. If Port 25 fails / times out, try Port 587 (Submission + STARTTLS)
@@ -462,7 +462,7 @@ def probe_mx_starttls_and_pqc(domain: str, timeout: float = 3.0) -> Tuple[List[P
                 protocol="smtp",
                 use_starttls=True,
                 target_domain=domain,
-                timeout=3.0
+                timeout=2.5
             )
             if audit_587.tls_handshake and audit_587.tls_handshake.success:
                 audit = audit_587
@@ -475,7 +475,7 @@ def probe_mx_starttls_and_pqc(domain: str, timeout: float = 3.0) -> Tuple[List[P
                 protocol="smtp",
                 use_starttls=False,
                 target_domain=domain,
-                timeout=3.0
+                timeout=2.5
             )
             if audit_465.tls_handshake and audit_465.tls_handshake.success:
                 audit = audit_465
@@ -485,7 +485,7 @@ def probe_mx_starttls_and_pqc(domain: str, timeout: float = 3.0) -> Tuple[List[P
             sni_audit = probe_https_sni_fallback(
                 host=host,
                 target_domain=domain,
-                timeout=3.0
+                timeout=2.5
             )
             if sni_audit.tls_handshake and sni_audit.tls_handshake.success:
                 audit = sni_audit

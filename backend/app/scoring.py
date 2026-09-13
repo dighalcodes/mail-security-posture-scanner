@@ -149,7 +149,7 @@ def calculate_posture_score(
             if spf.recommendation:
                 recommendations.append(spf.recommendation)
 
-    # 2. DMARC Deductions: No DMARC (-25 pts), p=none (-10 pts)
+    # 2. DMARC Deductions: p=reject (+0) | p=quarantine (-5) | p=none (-15) | Missing (-25)
     dmarc = check_map.get("DMARC")
     if not dmarc or dmarc.status in [CheckStatus.FAIL, CheckStatus.UNKNOWN] or (isinstance(dmarc.details, dict) and dmarc.details.get("record_value") == "No record published"):
         score -= 25
@@ -159,18 +159,29 @@ def calculate_posture_score(
         details = dmarc.details if isinstance(dmarc.details, dict) else {}
         val = str(details.get("record_value", "")).lower()
         pol = str(details.get("policy", "")).lower()
-        if "p=none" in val or "none" in pol or dmarc.status == CheckStatus.WARN:
-            score -= 10
+        enf = str(details.get("enforcement", "")).lower()
+        if "p=none" in val or "none" in pol or "monitoring" in enf:
+            score -= 15
             if dmarc.recommendation:
                 recommendations.append(dmarc.recommendation)
+        elif "p=quarantine" in val or "quarantine" in pol or "quarantine" in enf:
+            score -= 5
+            if dmarc.recommendation:
+                recommendations.append(dmarc.recommendation)
+        elif "reject" in pol or "p=reject" in val or dmarc.status == CheckStatus.PASS:
+            # p=reject (+0)
+            pass
 
     # 3. Protocol & TLS Cryptographic Evaluation
+    # STARTTLS / Encryption: TLS 1.3 (+0) | TLS 1.2 (-5) | Missing/Insecure (-30)
     audited = crypto_posture.protocols_audited if crypto_posture else []
     successful_handshakes = [
         a.tls_handshake for a in audited if a.tls_handshake and a.tls_handshake.success
     ]
 
     has_valid_starttls = len(successful_handshakes) > 0
+    has_tls_13 = False
+    has_tls_12 = False
     has_deprecated_tls = False
     has_weak_cipher = False
     has_pqc = False
@@ -183,7 +194,11 @@ def calculate_posture_score(
 
     for h in successful_handshakes:
         ver = str(h.negotiated_version or "").upper()
-        if any(v in ver for v in ["1.0", "1.1", "SSLV2", "SSLV3"]):
+        if "1.3" in ver:
+            has_tls_13 = True
+        elif "1.2" in ver:
+            has_tls_12 = True
+        elif any(v in ver for v in ["1.0", "1.1", "SSLV2", "SSLV3"]):
             has_deprecated_tls = True
         c = h.cipher
         if c:
@@ -196,16 +211,22 @@ def calculate_posture_score(
     mx_check = check_map.get("MX & STARTTLS")
     if not has_valid_starttls and mx_check and mx_check.status == CheckStatus.PASS:
         has_valid_starttls = True
+        has_tls_12 = True
 
-    # Missing / Insecure STARTTLS: -30 pts
+    # STARTTLS / Encryption: TLS 1.3 (+0) | TLS 1.2 (-5) | Missing/Insecure (-30)
     if not has_valid_starttls:
         score -= 30
         recommendations.append("Mandate opportunistic or enforced STARTTLS with modern TLS 1.2+ on all inbound mail exchangers.")
-
-    # Deprecated TLS (TLS 1.0/1.1): -20 pts
-    if has_deprecated_tls:
+    elif has_deprecated_tls:
         score -= 20
         recommendations.append("Disable deprecated protocols (SSLv2, SSLv3, TLS 1.0, TLS 1.1) and mandate TLS 1.2 or TLS 1.3.")
+    elif has_tls_13:
+        # TLS 1.3 (+0)
+        pass
+    elif has_tls_12:
+        # TLS 1.2 (-5)
+        score -= 5
+        recommendations.append("Upgrade mail exchanger TLS capability from TLS 1.2 to modern TLS 1.3.")
 
     # Weak Ciphers (3DES, RC4, CBC): -15 pts
     if has_weak_cipher:
