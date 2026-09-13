@@ -8,189 +8,255 @@ import {
   X,
   Lock,
   Cpu,
-  CheckCircle2
+  CheckCircle2,
+  Download,
+  Terminal,
+  Activity,
+  Network
 } from 'lucide-react';
 
-export const Footer: React.FC = () => {
-  const [activeModal, setActiveModal] = useState<'docs' | 'nist' | null>(null);
+interface FooterProps {
+  onExportJson?: () => void;
+}
+
+type ModalType = 'nist' | 'mta-sts' | 'tls-rpt' | 'pqc' | null;
+
+export const Footer: React.FC<FooterProps> = ({ onExportJson }) => {
+  const [activeModal, setActiveModal] = useState<ModalType>(null);
+
+  const handleExportClick = () => {
+    if (onExportJson) {
+      onExportJson();
+    } else {
+      const payload = {
+        platform: 'AegisCrypta ESPM Forensics Engine',
+        specification: 'NTRO Defense Mail Standards',
+        timestamp: new Date().toISOString(),
+        team: 'Team Zero Gravity',
+        compliance: ['FIPS 203 (ML-KEM-768)', 'RFC 8461 (MTA-STS)', 'RFC 8460 (TLS-RPT)', 'NIST SP 800-52r2']
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aegiscrypta-session-audit-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  };
 
   return (
     <>
-      <footer className="enterprise-soc-footer" aria-label="Institutional Defense Footer">
-        <div className="footer-content-grid">
-          {/* Left Column: Organization & Engine Identity */}
-          <div className="footer-col left-col">
-            <div className="footer-brand-title flex items-center gap-2">
-              <ShieldCheck size={16} className="text-emerald-400" />
-              <span className="font-bold tracking-wider text-slate-100 font-mono text-sm">
-                AEGISCRYPTA FORENSICS ENGINE
-              </span>
+      <footer className="enterprise-soc-footer border-t" aria-label="Institutional Defense Footer">
+        <div className="footer-content-grid max-w-7xl mx-auto px-6 py-10 grid grid-cols-1 md:grid-cols-3 gap-8">
+          {/* Column 1: Platform Identity & Standards */}
+          <div className="footer-col col-identity flex flex-col justify-between">
+            <div>
+              <div className="footer-brand-title flex items-center gap-2">
+                <ShieldCheck size={18} className="text-emerald-500 shrink-0" />
+                <span className="font-extrabold tracking-wider font-mono text-sm leading-none">
+                  AEGISCRYPTA FORENSICS ENGINE
+                </span>
+              </div>
+              <p className="footer-brand-desc text-xs mt-2 leading-relaxed">
+                Architected to National Technical Research Organisation (NTRO) Standards for Defense Secure Mail Communications.
+              </p>
             </div>
-            <p className="footer-brand-desc text-xs text-slate-400 mt-1">
-              Designed for National Technical Research Organisation (NTRO) Standards & Defense Secure Communications.
-            </p>
-            <div className="footer-compliance-tag mt-2">
-              <span className="font-mono text-[10px] text-cyan-400 bg-cyan-950/40 border border-cyan-800/40 px-2 py-0.5 rounded inline-block">
-                FIPS 203 PQC Hybrid • RFC 8461 MTA-STS • RFC 6698 DANE
-              </span>
-            </div>
-          </div>
-
-          {/* Middle Column: Problem Statement Metadata */}
-          <div className="footer-col middle-col">
-            <span className="col-label font-mono text-[11px] text-slate-500 uppercase tracking-wider block mb-1">
-              National Security Initiative
-            </span>
-            <div className="sih-meta-card p-2.5 rounded bg-[#0b0f19] border border-slate-800/80">
-              <span className="font-mono text-xs font-semibold text-emerald-400 block mb-0.5">
+            <div className="sih-meta-card p-3 rounded-lg border mt-4">
+              <span className="font-mono text-xs font-bold text-emerald-500 block mb-1">
                 SIH2026159
               </span>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                AI-Assisted Cryptographic Security Posture Assessment for Secure Mail Communications & Protocol Anomaly Detection.
+              <p className="text-xs leading-relaxed opacity-90">
+                Problem Statement SIH2026159: AI-Assisted Cryptographic Security Posture Assessment for Secure Mail Communications.
               </p>
             </div>
           </div>
 
-          {/* Right Column: Engineering Team & Quick Links */}
-          <div className="footer-col right-col">
-            <span className="col-label font-mono text-[11px] text-slate-500 uppercase tracking-wider block mb-1">
-              Engineering & Governance
+          {/* Column 2: Interactive Forensic & Compliance Links */}
+          <div className="footer-col col-compliance">
+            <span className="col-label font-mono text-[11px] font-bold uppercase tracking-wider block mb-3 opacity-60">
+              Interactive Forensic &amp; Compliance Matrix
             </span>
-            <p className="text-xs text-slate-300">
-              Developed by <strong className="text-white">Team Doom Zero Gravity</strong>
-            </p>
-            <p className="text-xs text-slate-400 mt-0.5 font-mono text-[11px]">
-              Real-time cryptographic compliance verification • Copyright © 2026
-            </p>
+            <ul className="space-y-2.5 text-xs font-mono">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('nist')}
+                  className="footer-interactive-link flex items-center gap-2 text-left w-full p-2 rounded-md border transition-all cursor-pointer group"
+                >
+                  <FileCheck size={14} className="text-emerald-500 shrink-0 group-hover:scale-110 transition-transform" />
+                  <span className="font-semibold">NIST SP 800-52r2 Guidelines</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('mta-sts')}
+                  className="footer-interactive-link flex items-center gap-2 text-left w-full p-2 rounded-md border transition-all cursor-pointer group"
+                >
+                  <Lock size={14} className="text-indigo-500 shrink-0 group-hover:scale-110 transition-transform" />
+                  <span className="font-semibold">RFC 8461 (MTA-STS) Specification</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('tls-rpt')}
+                  className="footer-interactive-link flex items-center gap-2 text-left w-full p-2 rounded-md border transition-all cursor-pointer group"
+                >
+                  <Activity size={14} className="text-amber-500 shrink-0 group-hover:scale-110 transition-transform" />
+                  <span className="font-semibold">RFC 8460 (TLS-RPT) Telemetry</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('pqc')}
+                  className="footer-interactive-link flex items-center gap-2 text-left w-full p-2 rounded-md border transition-all cursor-pointer group"
+                >
+                  <Cpu size={14} className="text-cyan-500 shrink-0 group-hover:scale-110 transition-transform" />
+                  <span className="font-semibold">Post-Quantum Cryptography (FIPS 203 ML-KEM) Matrix</span>
+                </button>
+              </li>
+            </ul>
+          </div>
 
-            {/* Quick Status / External Links */}
-            <div className="footer-quick-links mt-3 flex items-center flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => setActiveModal('docs')}
-                className="footer-nav-link font-mono text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
-              >
-                <BookOpen size={12} />
-                <span>Forensic Docs</span>
-              </button>
+          {/* Column 3: Developer & System Telemetry */}
+          <div className="footer-col col-engineering flex flex-col justify-between">
+            <div>
+              <span className="col-label font-mono text-[11px] font-bold uppercase tracking-wider block mb-2 opacity-60">
+                Engineering &amp; Governance
+              </span>
+              <p className="text-xs">
+                Engineered by <strong className="font-bold text-emerald-500">Team Zero Gravity</strong>
+              </p>
+              <p className="text-xs font-mono mt-1 opacity-70">
+                Real-time Cryptographic Compliance Verification • © 2026
+              </p>
+            </div>
 
+            <div className="footer-actions flex flex-col gap-2 mt-4">
               <a
                 href="http://localhost:8000/docs"
                 target="_blank"
                 rel="noreferrer"
-                className="footer-nav-link font-mono text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1"
-                title="Open FastAPI Swagger Documentation"
+                className="footer-cta-btn flex items-center justify-center gap-2 px-3 py-2 rounded-md border text-xs font-mono font-medium transition-all"
+                title="View FastAPI Swagger Interactive Documentation"
               >
-                <Code size={12} />
-                <span>API Swagger (/docs)</span>
-                <ExternalLink size={10} />
+                <Code size={13} className="text-indigo-400 shrink-0" />
+                <span>View Live System Telemetry / API Swagger</span>
+                <ExternalLink size={11} className="opacity-60" />
               </a>
 
               <button
                 type="button"
-                onClick={() => setActiveModal('nist')}
-                className="footer-nav-link font-mono text-xs text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
+                onClick={handleExportClick}
+                className="footer-cta-btn flex items-center justify-center gap-2 px-3 py-2 rounded-md border text-xs font-mono font-medium transition-all cursor-pointer"
+                title="Export complete session forensic data in JSON format"
               >
-                <FileCheck size={12} />
-                <span>NIST SP 800-52r2</span>
+                <Download size={13} className="text-cyan-400 shrink-0" />
+                <span>Export Global Audit Log (JSON)</span>
               </button>
             </div>
           </div>
         </div>
       </footer>
 
-      {/* Forensic Docs Modal */}
-      {activeModal === 'docs' && (
-        <div className="settings-modal-backdrop" onClick={() => setActiveModal(null)}>
+      {/* Forensic / Compliance Modals */}
+      {activeModal && (
+        <div className="settings-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setActiveModal(null)}>
           <div
-            className="settings-modal-dialog max-w-xl"
+            className="settings-modal-dialog max-w-xl w-full rounded-xl border p-6 shadow-2xl relative"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
           >
-            <div className="settings-modal-header">
-              <div className="flex items-center gap-2">
-                <BookOpen size={18} className="text-cyan-400" />
-                <h3 className="settings-modal-title">AegisCrypta Forensic Methodology</h3>
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b mb-4">
+              <div className="flex items-center gap-2.5">
+                {activeModal === 'nist' && <FileCheck size={18} className="text-emerald-500" />}
+                {activeModal === 'mta-sts' && <Lock size={18} className="text-indigo-500" />}
+                {activeModal === 'tls-rpt' && <Activity size={18} className="text-amber-500" />}
+                {activeModal === 'pqc' && <Cpu size={18} className="text-cyan-500" />}
+                <h3 className="font-bold text-sm">
+                  {activeModal === 'nist' && 'NIST SP 800-52r2 Cryptographic Standard'}
+                  {activeModal === 'mta-sts' && 'RFC 8461 (MTA-STS) Specification'}
+                  {activeModal === 'tls-rpt' && 'RFC 8460 (TLS-RPT) Telemetry Framework'}
+                  {activeModal === 'pqc' && 'FIPS 203 ML-KEM Post-Quantum Matrix'}
+                </h3>
               </div>
-              <button onClick={() => setActiveModal(null)} className="settings-close-btn">
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="p-1 rounded-md hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
                 <X size={16} />
               </button>
             </div>
-            <div className="settings-modal-body space-y-4 text-xs text-slate-300">
-              <div className="p-3 bg-[#090d16] rounded border border-slate-800">
-                <strong className="text-cyan-300 block mb-1 text-sm">1. Multi-Stage Cryptographic Pipeline</strong>
-                <p>
-                  AegisCrypta executes sequential live discovery across DNSSEC, MX records, opportunistic STARTTLS handshakes,
-                  X.509 certificate validation, and cipher suite strength classification.
-                </p>
-              </div>
 
-              <div className="p-3 bg-[#090d16] rounded border border-slate-800">
-                <strong className="text-emerald-300 block mb-1 text-sm">2. AI-Driven Session Anomaly Detection</strong>
-                <p>
-                  Statistical session anomaly detectors evaluate negotiated ciphers, key sizes, and certificate expiration
-                  against historical baselines to flag unauthorized protocol downgrades and downgrade attack vectors (e.g. STRIPTLS).
-                </p>
-              </div>
+            {/* Modal Content */}
+            <div className="space-y-3 text-xs leading-relaxed">
+              {activeModal === 'nist' && (
+                <>
+                  <p>
+                    NIST Special Publication 800-52 Revision 2 mandates rigorous baseline parameters for Transport Layer Security (TLS) implementations across federal and defense environments:
+                  </p>
+                  <div className="p-3 rounded-md border font-mono space-y-1.5 mt-2 bg-slate-50 dark:bg-slate-900/60">
+                    <div className="text-emerald-600 dark:text-emerald-400 font-semibold">• Mandatory: TLS 1.3 (RFC 8446) / Conditional: TLS 1.2 (RFC 5246)</div>
+                    <div className="text-rose-600 dark:text-rose-400">• Strict Ban: SSLv2, SSLv3, TLS 1.0, TLS 1.1</div>
+                    <div>• Forward Secrecy: Mandatory ECDHE / DHE key exchanges</div>
+                    <div>• Prohibited: Static RSA key transport, 3DES, RC4, CBC-mode ciphers</div>
+                  </div>
+                </>
+              )}
 
-              <div className="p-3 bg-[#090d16] rounded border border-slate-800">
-                <strong className="text-indigo-300 block mb-1 text-sm">3. Automated Policy Synthesis</strong>
-                <p>
-                  Directly outputs hardened BIND/Cloudflare DNS records, Postfix <code className="text-cyan-400 font-mono">main.cf</code>,
-                  Exim, and Sendmail configurations to remediate vulnerabilities instantly.
-                </p>
-              </div>
+              {activeModal === 'mta-sts' && (
+                <>
+                  <p>
+                    RFC 8461 (SMTP MTA Strict Transport Security) enables domains to declare their ability to receive TLS-secured connections and enforce valid certificate validation:
+                  </p>
+                  <div className="p-3 rounded-md border font-mono space-y-1.5 mt-2 bg-slate-50 dark:bg-slate-900/60">
+                    <div>• DNS Record: Published at <code className="font-bold">_mta-sts.domain.com</code> (v=STSv1)</div>
+                    <div>• HTTPS Policy: Hosted at <code className="font-bold">https://mta-sts.domain.com/.well-known/mta-sts.txt</code></div>
+                    <div className="text-emerald-600 dark:text-emerald-400 font-semibold">• Enforcement Modes: 'enforce' (strict TLS requirement), 'testing', 'none'</div>
+                    <div>• Mitigates: Active Man-in-the-Middle (MitM) &amp; STRIPTLS downgrade attacks</div>
+                  </div>
+                </>
+              )}
+
+              {activeModal === 'tls-rpt' && (
+                <>
+                  <p>
+                    RFC 8460 (SMTP TLS Reporting) establishes an automated telemetry loop for receiving mail transport failure reports:
+                  </p>
+                  <div className="p-3 rounded-md border font-mono space-y-1.5 mt-2 bg-slate-50 dark:bg-slate-900/60">
+                    <div>• DNS Record: Published at <code className="font-bold">_smtp._tls.domain.com</code></div>
+                    <div>• Reporting Tags: <code className="font-bold">v=TLSRPTv1; rua=mailto:tls-reports@domain.com</code></div>
+                    <div>• Forensic Feedback: Certificate expiration, handshake negotiation failures, and MitM tampering alerts</div>
+                  </div>
+                </>
+              )}
+
+              {activeModal === 'pqc' && (
+                <>
+                  <p>
+                    NIST FIPS 203 Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM, formerly CRYSTALS-Kyber) ensures resilience against Quantum Cryptographically Relevant Computers (CRQC):
+                  </p>
+                  <div className="p-3 rounded-md border font-mono space-y-1.5 mt-2 bg-slate-50 dark:bg-slate-900/60">
+                    <div className="text-cyan-600 dark:text-cyan-400 font-semibold">• Primary Standard: ML-KEM-768 (Security Category 3, AES-192 equivalent)</div>
+                    <div>• Hybrid Posture: Dual X25519 + ML-KEM-768 key exchange per RFC 9370</div>
+                    <div>• Threat Model Defense: Eliminates "Store Now, Decrypt Later" (SNDL) adversary harvesting</div>
+                  </div>
+                </>
+              )}
             </div>
-            <div className="settings-modal-footer">
-              <button onClick={() => setActiveModal(null)} className="settings-done-btn">
-                Dismiss
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* NIST Compliance Modal */}
-      {activeModal === 'nist' && (
-        <div className="settings-modal-backdrop" onClick={() => setActiveModal(null)}>
-          <div
-            className="settings-modal-dialog max-w-xl"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-          >
-            <div className="settings-modal-header">
-              <div className="flex items-center gap-2">
-                <FileCheck size={18} className="text-emerald-400" />
-                <h3 className="settings-modal-title">NIST SP 800-52r2 & FIPS 203 Compliance</h3>
-              </div>
-              <button onClick={() => setActiveModal(null)} className="settings-close-btn">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="settings-modal-body space-y-3 text-xs text-slate-300">
-              <p>
-                AegisCrypta benchmarks all mail transport nodes against NIST Special Publication 800-52 Revision 2
-                (Guidelines for the Selection, Configuration, and Use of Transport Layer Security Implementations).
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 font-mono text-xs mt-2">
-                <div className="p-2.5 bg-[#090d16] rounded border border-slate-800">
-                  <span className="text-emerald-400 block font-semibold mb-1">Approved Protocols:</span>
-                  <div>• TLS 1.3 (RFC 8446) - Mandatory</div>
-                  <div>• TLS 1.2 (RFC 5246) - Conditional</div>
-                  <div className="text-rose-400">• TLS 1.0/1.1 - Deprecated</div>
-                </div>
-
-                <div className="p-2.5 bg-[#090d16] rounded border border-slate-800">
-                  <span className="text-cyan-400 block font-semibold mb-1">PQC Transition:</span>
-                  <div>• ML-KEM-768 (Kyber)</div>
-                  <div>• Dual X25519 Hybrid</div>
-                  <div className="text-slate-400">• FIPS 203 Compliant</div>
-                </div>
-              </div>
-            </div>
-            <div className="settings-modal-footer">
-              <button onClick={() => setActiveModal(null)} className="settings-done-btn">
+            {/* Modal Footer */}
+            <div className="pt-4 mt-4 border-t flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="px-4 py-1.5 rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 text-xs font-semibold cursor-pointer"
+              >
                 Dismiss
               </button>
             </div>

@@ -402,15 +402,15 @@ export function App() {
               />
             </>
           ) : (
-            <div className="awaiting-domain-hero border border-[#1e293b] rounded-2xl bg-[#090e1a]/80 backdrop-blur-md p-10 text-center my-6 shadow-2xl relative overflow-hidden">
+            <div className="awaiting-domain-hero rounded-2xl p-10 text-center my-6 relative overflow-hidden">
               <div className="max-w-2xl mx-auto flex flex-col items-center">
                 <div className="h-16 w-16 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 mb-6 shadow-lg shadow-cyan-500/10">
                   <Shield size={36} />
                 </div>
-                <h2 className="text-2xl font-black text-slate-100 tracking-wide uppercase mb-3">
+                <h2 className="awaiting-hero-title text-2xl font-black tracking-wide uppercase mb-3 text-slate-100">
                   Awaiting Target Domain
                 </h2>
-                <p className="text-slate-400 text-sm leading-relaxed mb-8">
+                <p className="awaiting-hero-desc text-sm leading-relaxed mb-8 text-slate-400">
                   Select an institutional preset below or enter any domain in the command bar above to initiate a live multi-port cryptographic audit across upstream DNS, SMTP STARTTLS (25/587/465/443), and post-quantum key exchange posture.
                 </p>
 
@@ -427,17 +427,17 @@ export function App() {
                         setDomain(preset.domain);
                         handleRunDomainScan(preset.domain);
                       }}
-                      className="flex flex-col items-start p-4 rounded-xl border border-[#1e293b] bg-[#0c1322] hover:bg-[#131d33] hover:border-cyan-500/50 transition-all text-left group shadow-xs cursor-pointer"
+                      className="awaiting-preset-btn flex flex-col items-start p-4 rounded-xl transition-all text-left group cursor-pointer"
                     >
                       <div className="flex items-center justify-between w-full mb-1.5">
-                        <span className="font-mono text-xs font-bold text-cyan-300 group-hover:text-cyan-200">
+                        <span className="preset-title font-mono text-xs font-bold text-cyan-300 group-hover:text-cyan-200">
                           {preset.domain}
                         </span>
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-800/40 text-cyan-400 font-mono">
                           {preset.tag}
                         </span>
                       </div>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="preset-desc text-[11px] text-slate-400">
                         {preset.desc}
                       </span>
                     </button>
@@ -445,7 +445,7 @@ export function App() {
                 </div>
 
                 {/* 5-Phase Pipeline Preview */}
-                <div className="w-full border-t border-[#1e293b] pt-8">
+                <div className="w-full border-t border-slate-800/80 pt-8">
                   <div className="text-[11px] font-mono text-slate-400 uppercase tracking-widest mb-4">
                     Deterministic 5-Phase Inspection Pipeline
                   </div>
@@ -457,10 +457,10 @@ export function App() {
                       { phase: '04', title: 'PQC Audit', desc: 'ML-KEM / Kyber & Ciphers' },
                       { phase: '05', title: 'Math Scoring', desc: 'Deterministic 0-100 Rubric' }
                     ].map((step) => (
-                      <div key={step.phase} className="p-3 rounded-lg bg-[#0c121e] border border-[#1e293b]/70">
+                      <div key={step.phase} className="awaiting-phase-card p-3 rounded-lg border">
                         <div className="text-cyan-400 font-mono text-[10px] font-bold">{step.phase}</div>
-                        <div className="text-slate-200 text-xs font-semibold mt-0.5">{step.title}</div>
-                        <div className="text-slate-400 text-[10px] mt-1 leading-tight">{step.desc}</div>
+                        <div className="phase-title text-slate-200 text-xs font-semibold mt-0.5">{step.title}</div>
+                        <div className="phase-desc text-slate-400 text-[10px] mt-1 leading-tight">{step.desc}</div>
                       </div>
                     ))}
                   </div>
@@ -479,7 +479,7 @@ export function App() {
       </main>
 
       {/* Institutional Defense Footer */}
-      <Footer />
+      <Footer onExportJson={handleExportJson} />
 
       {/* Console Settings & Theme Configuration Modal */}
       <SettingsModal
