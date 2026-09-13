@@ -6,16 +6,16 @@ from app.models import CheckResult, CheckStatus
 from app.resolver import get_dns_resolver
 
 
-from app.crypto.tls_probe import probe_protocol_tls
+from app.crypto.tls_probe import probe_protocol_tls, probe_https_sni_fallback
 
 
-def check_starttls_capability(host: str, port: int = 25, timeout: float = 3.5, target_domain: Optional[str] = None) -> Dict[str, Any]:
+def check_starttls_capability(host: str, port: int = 25, timeout: float = 2.0, target_domain: Optional[str] = None) -> Dict[str, Any]:
     """
     Performs deep active STARTTLS probe on mail exchanger:
     - Verifies EHLO advertising of STARTTLS
     - Completes full TLS handshake
     - Extracts negotiated TLS version, cipher suite, forward secrecy, and X.509 certificate
-    - Gracefully handles firewalls/ISP port 25 restrictions.
+    - Gracefully handles firewalls/ISP port 25 restrictions with 587/465/SNI fallbacks.
     """
     audit = probe_protocol_tls(
         host=host,
@@ -25,6 +25,21 @@ def check_starttls_capability(host: str, port: int = 25, timeout: float = 3.5, t
         target_domain=target_domain,
         timeout=timeout
     )
+
+    # Multi-port and SNI fallbacks if port 25 is blocked by ISP firewall
+    if not (audit.tls_handshake and audit.tls_handshake.success) and audit.status == CheckStatus.UNKNOWN:
+        audit_587 = probe_protocol_tls(host=host, port=587, protocol="smtp", use_starttls=True, target_domain=target_domain, timeout=timeout)
+        if audit_587.tls_handshake and audit_587.tls_handshake.success:
+            audit = audit_587
+        else:
+            audit_465 = probe_protocol_tls(host=host, port=465, protocol="smtp", use_starttls=False, target_domain=target_domain, timeout=timeout)
+            if audit_465.tls_handshake and audit_465.tls_handshake.success:
+                audit = audit_465
+            elif target_domain:
+                sni_audit = probe_https_sni_fallback(host=host, target_domain=target_domain, timeout=timeout)
+                if sni_audit.tls_handshake and sni_audit.tls_handshake.success:
+                    audit = sni_audit
+
 
     if audit.tls_handshake and audit.tls_handshake.success:
         cipher_dict = audit.tls_handshake.cipher.model_dump() if audit.tls_handshake.cipher else None

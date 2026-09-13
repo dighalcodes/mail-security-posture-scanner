@@ -98,60 +98,163 @@ def extract_dns_findings(checks: List[CheckResult], domain: str) -> List[Securit
     return findings
 
 
-def calculate_overall_score(
+def calculate_posture_score(
     checks: List[CheckResult],
-    domain: str,
-    crypto_posture: Optional[CryptographicPosture] = None
-) -> Tuple[int, List[str], List[SecurityFinding]]:
+    domain: str = "",
+    crypto_posture: Optional[CryptographicPosture] = None,
+    findings: Optional[List[SecurityFinding]] = None
+) -> Tuple[int, str, List[str], List[SecurityFinding]]:
     """
-    Calculates 0-100 overall score and builds deduplicated prioritized security findings.
-    Blends DNS authentication score (60%) with Cryptographic Posture score (40%).
+    Calculates 0-100 posture score deterministically using real cryptographic findings:
+      Base Score = 100
+      Deductions:
+        - No SPF: -15 pts (Softfail / Misconfigured: -5 pts)
+        - No DMARC: -25 pts (p=none: -10 pts)
+        - Missing / Insecure STARTTLS: -30 pts
+        - Deprecated TLS (TLS 1.0/1.1): -20 pts
+        - Weak Ciphers (3DES, RC4, CBC): -15 pts
+        - Missing MTA-STS or DANE TLSA: -10 pts
+        - No Hybrid Post-Quantum Key Exchange (ML-KEM / Kyber): -5 pts
+      Bounds: floor of 0, ceiling of 100.
+      Grades: 90-100 (A+), 80-89 (A), 70-79 (B), 50-69 (C), <50 (F).
     """
-    dns_score = 0.0
+    score = 100
     recommendations: List[str] = []
 
-    for check in checks:
-        weight = CHECK_WEIGHTS.get(check.name, 25)
-        status = check.status
-        details = check.details if isinstance(check.details, dict) else {}
+    # Map checks by name for lookup
+    check_map: Dict[str, CheckResult] = {c.name: c for c in checks}
 
-        if status == CheckStatus.PASS:
-            if check.name == "MX & STARTTLS" and details.get("starttls_status") == "unverified":
-                dns_score += weight * 0.80
-            else:
-                dns_score += weight
-        elif status == CheckStatus.WARN:
-            dns_score += weight * 0.50
-        elif status == CheckStatus.FAIL:
-            dns_score += 0.0
-        elif status == CheckStatus.UNKNOWN:
-            dns_score += weight * 0.50
-
-        if status in [CheckStatus.WARN, CheckStatus.FAIL, CheckStatus.UNKNOWN]:
-            rec = check.recommendation
-            if not rec:
-                fallback_template = DEFAULT_RECOMMENDATIONS.get((check.name, status))
-                if fallback_template:
-                    rec = fallback_template.replace("{domain}", domain)
-            if rec and rec not in recommendations:
-                recommendations.append(rec)
-
-    # Blend with crypto_score if available
-    if crypto_posture and crypto_posture.protocols_audited:
-        final_score = int(round(dns_score * 0.60 + crypto_posture.crypto_score * 0.40))
+    # 1. SPF Deductions: No SPF (-15 pts), Softfail / Misconfigured (-5 pts)
+    spf = check_map.get("SPF")
+    if not spf or spf.status in [CheckStatus.FAIL, CheckStatus.UNKNOWN] or (isinstance(spf.details, dict) and spf.details.get("record_value") == "No record published"):
+        score -= 15
+        if spf and spf.recommendation:
+            recommendations.append(spf.recommendation)
     else:
-        final_score = int(round(dns_score))
+        details = spf.details if isinstance(spf.details, dict) else {}
+        val = str(details.get("record_value", "")).lower()
+        pol = str(details.get("policy", "")).lower()
+        lookups = details.get("lookups", 0)
+        is_misconfigured = (
+            spf.status == CheckStatus.WARN
+            or "~all" in val
+            or "?all" in val
+            or "+all" in val
+            or "softfail" in pol
+            or "neutral" in pol
+            or (isinstance(lookups, int) and lookups > 10)
+        )
+        if is_misconfigured:
+            score -= 5
+            if spf.recommendation:
+                recommendations.append(spf.recommendation)
 
-    final_score = max(0, min(100, final_score))
+    # 2. DMARC Deductions: No DMARC (-25 pts), p=none (-10 pts)
+    dmarc = check_map.get("DMARC")
+    if not dmarc or dmarc.status in [CheckStatus.FAIL, CheckStatus.UNKNOWN] or (isinstance(dmarc.details, dict) and dmarc.details.get("record_value") == "No record published"):
+        score -= 25
+        if dmarc and dmarc.recommendation:
+            recommendations.append(dmarc.recommendation)
+    else:
+        details = dmarc.details if isinstance(dmarc.details, dict) else {}
+        val = str(details.get("record_value", "")).lower()
+        pol = str(details.get("policy", "")).lower()
+        if "p=none" in val or "none" in pol or dmarc.status == CheckStatus.WARN:
+            score -= 10
+            if dmarc.recommendation:
+                recommendations.append(dmarc.recommendation)
 
-    # Collect and prioritize all findings
+    # 3. Protocol & TLS Cryptographic Evaluation
+    audited = crypto_posture.protocols_audited if crypto_posture else []
+    successful_handshakes = [
+        a.tls_handshake for a in audited if a.tls_handshake and a.tls_handshake.success
+    ]
+
+    has_valid_starttls = len(successful_handshakes) > 0
+    has_deprecated_tls = False
+    has_weak_cipher = False
+    has_pqc = False
+
+    if crypto_posture:
+        if crypto_posture.deprecated_tls_found:
+            has_deprecated_tls = True
+        if crypto_posture.weak_ciphers_found:
+            has_weak_cipher = True
+
+    for h in successful_handshakes:
+        ver = str(h.negotiated_version or "").upper()
+        if any(v in ver for v in ["1.0", "1.1", "SSLV2", "SSLV3"]):
+            has_deprecated_tls = True
+        c = h.cipher
+        if c:
+            c_name = str(c.name or "").upper()
+            if c.is_weak or any(w in c_name for w in ["3DES", "RC4", "CBC", "DES", "MD5", "NULL", "EXPORT"]):
+                has_weak_cipher = True
+            if c.pqc_hybrid:
+                has_pqc = True
+
+    mx_check = check_map.get("MX & STARTTLS")
+    if not has_valid_starttls and mx_check and mx_check.status == CheckStatus.PASS:
+        has_valid_starttls = True
+
+    # Missing / Insecure STARTTLS: -30 pts
+    if not has_valid_starttls:
+        score -= 30
+        recommendations.append("Mandate opportunistic or enforced STARTTLS with modern TLS 1.2+ on all inbound mail exchangers.")
+
+    # Deprecated TLS (TLS 1.0/1.1): -20 pts
+    if has_deprecated_tls:
+        score -= 20
+        recommendations.append("Disable deprecated protocols (SSLv2, SSLv3, TLS 1.0, TLS 1.1) and mandate TLS 1.2 or TLS 1.3.")
+
+    # Weak Ciphers (3DES, RC4, CBC): -15 pts
+    if has_weak_cipher:
+        score -= 15
+        recommendations.append("Eliminate weak ciphers (3DES, RC4, CBC-mode ciphers) in favor of modern AEAD ciphers (AES-GCM, ChaCha20-Poly1305).")
+
+    # Missing MTA-STS or DANE TLSA: -10 pts
+    mta_sts = check_map.get("MTA-STS")
+    dane = check_map.get("DANE/TLSA") or check_map.get("TLSA")
+    has_sts = mta_sts and mta_sts.status == CheckStatus.PASS
+    has_dane = dane and dane.status == CheckStatus.PASS
+    if not (has_sts or has_dane):
+        score -= 10
+        if mta_sts and mta_sts.recommendation:
+            recommendations.append(mta_sts.recommendation)
+        elif dane and dane.recommendation:
+            recommendations.append(dane.recommendation)
+        else:
+            recommendations.append("Publish MTA-STS (RFC 8461) or DANE TLSA records (RFC 7672) to enforce cryptographic transport security.")
+
+    # No Hybrid Post-Quantum Key Exchange (ML-KEM / Kyber): -5 pts
+    if not has_pqc:
+        score -= 5
+        recommendations.append("Upgrade cryptographic key exchange to hybrid post-quantum algorithms (e.g., X25519 + ML-KEM-768 / Kyber per NIST FIPS 203).")
+
+    # Enforce floor of 0 and ceiling of 100
+    score = max(0, min(100, score))
+
+    # Assign Grades deterministically: 90–100 (A+), 80–89 (A), 70–79 (B), 50–69 (C), <50 (F)
+    if score >= 90:
+        grade = "A+"
+    elif score >= 80:
+        grade = "A"
+    elif score >= 70:
+        grade = "B"
+    elif score >= 50:
+        grade = "C"
+    else:
+        grade = "F"
+
+    # Aggregate and prioritize findings
     dns_findings = extract_dns_findings(checks, domain)
     crypto_findings = crypto_posture.prioritized_findings if crypto_posture else []
+    extra_findings = findings or []
 
     combined_findings: List[SecurityFinding] = []
     seen = set()
 
-    for f in crypto_findings + dns_findings:
+    for f in crypto_findings + dns_findings + extra_findings:
         if f.title not in seen:
             combined_findings.append(f)
             seen.add(f.title)
@@ -165,4 +268,21 @@ def calculate_overall_score(
     }
     combined_findings.sort(key=lambda x: severity_order.get(x.severity, 5))
 
-    return final_score, recommendations, combined_findings
+    return score, grade, recommendations, combined_findings
+
+
+def calculate_overall_score(
+    checks: List[CheckResult],
+    domain: str,
+    crypto_posture: Optional[CryptographicPosture] = None
+) -> Tuple[int, List[str], List[SecurityFinding]]:
+    """
+    Backward-compatible wrapper delegating to calculate_posture_score.
+    """
+    score, _, recommendations, findings = calculate_posture_score(
+        checks=checks,
+        domain=domain,
+        crypto_posture=crypto_posture
+    )
+    return score, recommendations, findings
+

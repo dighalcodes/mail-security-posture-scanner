@@ -18,7 +18,9 @@ from app.models import (
     FindingSeverity,
     AiRiskScore,
     TlsAnomalyDetectionResult,
-    PcapAnalysisResponse
+    PcapAnalysisResponse,
+    CvssMetrics,
+    RemediationPlaybook
 )
 from app.resolver import get_dns_resolver
 from app.checks.spf import check_spf
@@ -33,23 +35,20 @@ from app.reports.html_report import generate_html_forensic_report
 from app.pcap.stream_reconstructor import analyze_pcap_data
 from app.scoring import calculate_overall_score
 from app.pdf_report import generate_pdf_report
+from app.active_scanner import run_active_domain_scan
+from app.pcap_analyzer import analyze_pcap_stream
+from app.ai_engine import evaluate_ai_remediation
 
 app = FastAPI(
-    title="securemailscope-api",
-    description="Email Security & Cryptographic Posture Scanner (SPF, DMARC, DKIM, MX, STARTTLS, TLS/Ciphers, X.509, AI Risk & Anomaly, PCAP Reassembly, HTML/PDF Reports)",
-    version="3.0.0"
+    title="AegisCrypta Forensics Engine API",
+    description="Dual-Paradigm Email Security & Cryptographic Posture Platform (SIH2026159 / NTRO Architecture Standards)",
+    version="2.4.0"
 )
 
-# Enable CORS for frontend clients
+# Enable CORS for frontend clients (Permissive for local and cloud runtimes)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "*"
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -126,103 +125,58 @@ def verify_domain_resolvable(domain: str, timeout: float = 3.0) -> bool:
         # Gracefully proceed with scan even if local DNS lookup fails or times out
         return True
 
-def execute_security_scan(domain: str) -> Tuple[int, List[CheckResult], List[str], Optional[CryptographicPosture], List[SecurityFinding], AiRiskScore, TlsAnomalyDetectionResult, str]:
+def execute_security_scan(domain: str) -> Tuple[int, List[CheckResult], Optional[CryptographicPosture], List[SecurityFinding], AiRiskScore, TlsAnomalyDetectionResult, CvssMetrics, RemediationPlaybook, str]:
     """
-    Orchestrates DNS authentication, multi-protocol cryptographic inspection, AI risk scoring, and anomaly detection.
+    Orchestrates full dual-paradigm active domain security scan:
+    - DNSSEC, SPF, DKIM, DMARC, MTA-STS, TLS-RPT, DANE/TLSA
+    - Deep SMTP/TLS socket probe and Post-Quantum Cryptography (PQC) handshake evaluation
+    - AI Risk synthesis, CVSS v3.1 metrics, SNDL quantum threat tagging, and automated configuration playbooks
+    - Session anomaly detection
     """
-    checks: List[CheckResult] = []
-
-    # 1. SPF Check
     try:
-        checks.append(check_spf(domain))
+        checks, crypto_posture, prioritized_findings = run_active_domain_scan(domain)
     except Exception as e:
-        checks.append(CheckResult(
-            name="SPF",
-            status=CheckStatus.UNKNOWN,
-            details={"error": str(e), "message": "Unexpected error during SPF check."},
-            recommendation=f"Check DNS configuration for SPF records at {domain}."
-        ))
+        # Graceful fallback to legacy checks if socket error occurs
+        checks = [check_spf(domain), check_dmarc(domain), check_dkim(domain), check_mx_starttls(domain)]
+        crypto_posture = None
+        prioritized_findings = [
+            SecurityFinding(
+                title="Active Scan Degraded",
+                severity=FindingSeverity.LOW,
+                category="System",
+                description=f"Active scan fallback triggered: {str(e)}",
+                recommendation="Verify network connectivity and domain reachability."
+            )
+        ]
 
-    # 2. DMARC Check
-    try:
-        checks.append(check_dmarc(domain))
-    except Exception as e:
-        checks.append(CheckResult(
-            name="DMARC",
-            status=CheckStatus.UNKNOWN,
-            details={"error": str(e), "message": "Unexpected error during DMARC check."},
-            recommendation=f"Check DNS configuration for DMARC records at _dmarc.{domain}."
-        ))
-
-    # 3. DKIM Check
-    try:
-        checks.append(check_dkim(domain))
-    except Exception as e:
-        checks.append(CheckResult(
-            name="DKIM",
-            status=CheckStatus.UNKNOWN,
-            details={"error": str(e), "message": "Unexpected error during DKIM check."},
-            recommendation=f"Verify DKIM records for {domain}."
-        ))
-
-    # 4. MX & STARTTLS Check
-    try:
-        checks.append(check_mx_starttls(domain))
-    except Exception as e:
-        checks.append(CheckResult(
-            name="MX & STARTTLS",
-            status=CheckStatus.UNKNOWN,
-            details={"error": str(e), "message": "Unexpected error during MX/STARTTLS check."},
-            recommendation=f"Verify mail exchange server availability for {domain}."
-        ))
-
-    # 5. Deep Cryptographic Posture Audit across Mail Endpoints (SMTP, IMAP, POP3)
-    crypto_posture: Optional[CryptographicPosture] = None
-    try:
-        crypto_posture = evaluate_domain_crypto_posture(domain)
-    except Exception as e:
-        crypto_posture = CryptographicPosture(
-            crypto_score=50,
-            grade="C",
-            protocols_audited=[],
-            prioritized_findings=[
-                SecurityFinding(
-                    title="Cryptographic Discovery Error",
-                    severity=FindingSeverity.LOW,
-                    category="Crypto",
-                    description=f"Automated mail discovery encountered an issue: {str(e)}",
-                    recommendation="Ensure DNS nameservers for the domain are operating normally."
-                )
-            ]
-        )
-
-    # 6. AI Cryptographic Risk Scoring & Session Anomaly Detection
-    ai_risk = compute_ai_cryptographic_risk(checks, crypto_posture)
-    anomaly = get_anomaly_detector().detect_anomalies_in_posture(crypto_posture)
-
-    # Compute blended score and prioritized security findings
-    score, recommendations, prioritized_findings = calculate_overall_score(
-        checks=checks,
+    # Run AI remediation, CVSS metrics, and playbook generation
+    score, grade, ai_risk, cvss, playbook = evaluate_ai_remediation(
         domain=domain,
-        crypto_posture=crypto_posture
+        checks=checks,
+        crypto_posture=crypto_posture,
+        findings=prioritized_findings
     )
+
+    # Session anomaly detection
+    anomaly = get_anomaly_detector().detect_anomalies_in_posture(crypto_posture)
     scanned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-    return score, checks, recommendations, crypto_posture, prioritized_findings, ai_risk, anomaly, scanned_at
+    return score, checks, crypto_posture, prioritized_findings, ai_risk, anomaly, cvss, playbook, scanned_at
 
 
 @app.get("/")
 def root():
     return {
-        "service": "securemailscope-api",
-        "version": "3.0.0",
+        "service": "aegiscrypta-api",
+        "version": "2.4.0",
+        "standard": "NTRO / SIH2026159",
         "status": "healthy",
         "endpoints": {
             "scan": "POST /api/scan",
             "crypto_probe": "POST /api/crypto/probe",
-            "pcap_scan": "POST /api/scan/pcap",
+            "analyze_pcap": "POST /api/analyze-pcap",
+            "export_pdf": "POST /api/export-pdf",
             "html_report": "POST /api/scan/html",
-            "pdf_report": "POST /api/scan/pdf",
             "forensic": "POST /api/scan/forensic",
             "health": "GET /health"
         }
@@ -238,15 +192,16 @@ def health_check():
 def scan_domain(payload: ScanRequest):
     """
     Comprehensive Security Posture Scan:
-    - DNS Authentication: SPF, DMARC, DKIM
+    - DNS Authentication: SPF, DMARC, DKIM, MTA-STS, TLS-RPT, DANE/TLSA, DNSSEC
     - Protocol & Cryptographic Inspection: MX routing, opportunistic STARTTLS, TLS version, cipher suite, Forward Secrecy, X.509 certificate chain
-    - AI-based Cryptographic Risk Scoring & Session Anomaly Detection
-    - Prioritized Security Findings sorted by severity.
+    - Post-Quantum Cryptography (PQC) & SNDL Evaluation
+    - AI-based Cryptographic Risk Scoring, CVSS v3.1 metrics, and syntax-checked configuration playbooks
+    - Session Anomaly Detection.
     """
     domain = payload.domain
     verify_domain_resolvable(domain)
 
-    score, checks, _, crypto_posture, prioritized_findings, ai_risk, anomaly, scanned_at = execute_security_scan(domain)
+    score, checks, crypto_posture, prioritized_findings, ai_risk, anomaly, cvss, playbook, scanned_at = execute_security_scan(domain)
 
     return ScanResponse(
         domain=domain,
@@ -256,6 +211,8 @@ def scan_domain(payload: ScanRequest):
         ai_risk_score=ai_risk,
         anomaly_detection=anomaly,
         prioritized_findings=prioritized_findings,
+        cvss_metrics=cvss,
+        remediation_playbook=playbook,
         scanned_at=scanned_at
     )
 
@@ -274,19 +231,51 @@ def probe_host(payload: CryptoProbeRequest):
     )
 
 
+@app.post("/api/analyze-pcap", response_model=PcapAnalysisResponse)
 @app.post("/api/scan/pcap", response_model=PcapAnalysisResponse)
-async def scan_pcap(file: UploadFile = File(...)):
+async def analyze_pcap_endpoint(file: UploadFile = File(...)):
     """
-    Uploads a .pcap or .pcapng network capture file for passive analysis:
-    - Complete TCP stream reconstruction
-    - Automatic mail protocol identification (SMTP, IMAP, POP3, TLS)
-    - STARTTLS negotiation and downgrade attack detection
-    - Passive TLS handshake reconstruction and X.509 certificate extraction.
+    Uploads a .pcap or .pcapng network capture file for passive forensic analysis:
+    - Complete TCP stream reconstruction across SMTP, IMAP, POP3
+    - Plaintext credential exposure detection (AUTH LOGIN, AUTH PLAIN, PASS)
+    - STARTTLS stripping and downgrade attack detection
+    - Passive TLS handshake reconstruction and X.509 certificate extraction with SHA-256 fingerprints.
     """
     contents = await file.read()
     if not contents:
         raise HTTPException(status_code=400, detail="Empty PCAP file provided.")
-    return analyze_pcap_data(contents, filename=file.filename or "capture.pcap")
+    return analyze_pcap_stream(contents, filename=file.filename or "capture.pcap")
+
+
+@app.post("/api/export-pdf")
+@app.post("/api/scan/pdf")
+def export_pdf_endpoint(payload: ScanRequest):
+    """
+    Scans domain and returns a downloadable binary PDF forensic audit report.
+    """
+    domain = payload.domain
+    verify_domain_resolvable(domain)
+
+    score, checks, crypto_posture, prioritized_findings, ai_risk, anomaly, cvss, playbook, scanned_at = execute_security_scan(domain)
+    recommendations = [f.recommendation for f in prioritized_findings if f.recommendation]
+
+    pdf_buffer = generate_pdf_report(
+        domain=domain,
+        score=score,
+        checks=checks,
+        recommendations=recommendations,
+        scanned_at=scanned_at
+    )
+
+    filename = f"aegiscrypta_audit_{domain.replace('.', '_')}.pdf"
+
+    return StreamingResponse(
+        pdf_buffer,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"'
+        }
+    )
 
 
 @app.post("/api/scan/html", response_class=HTMLResponse)
@@ -298,7 +287,7 @@ def scan_domain_html(payload: ScanRequest):
     domain = payload.domain
     verify_domain_resolvable(domain)
 
-    score, checks, _, crypto_posture, _, ai_risk, anomaly, scanned_at = execute_security_scan(domain)
+    score, checks, crypto_posture, prioritized_findings, ai_risk, anomaly, _, _, scanned_at = execute_security_scan(domain)
 
     html_content = generate_html_forensic_report(
         domain=domain,
@@ -312,35 +301,6 @@ def scan_domain_html(payload: ScanRequest):
     return HTMLResponse(content=html_content)
 
 
-@app.post("/api/scan/pdf")
-def scan_domain_pdf(payload: ScanRequest):
-    """
-    Scans domain and returns a downloadable binary PDF report.
-    """
-    domain = payload.domain
-    verify_domain_resolvable(domain)
-
-    score, checks, recommendations, _, _, _, _, scanned_at = execute_security_scan(domain)
-
-    pdf_buffer = generate_pdf_report(
-        domain=domain,
-        score=score,
-        checks=checks,
-        recommendations=recommendations,
-        scanned_at=scanned_at
-    )
-
-    filename = f"securemailscope_audit_{domain.replace('.', '_')}.pdf"
-
-    return StreamingResponse(
-        pdf_buffer,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"'
-        }
-    )
-
-
 @app.post("/api/scan/forensic")
 def scan_domain_forensic(payload: ScanRequest):
     """
@@ -350,7 +310,8 @@ def scan_domain_forensic(payload: ScanRequest):
     domain = payload.domain
     verify_domain_resolvable(domain)
 
-    score, checks, recommendations, crypto_posture, prioritized_findings, ai_risk, anomaly, scanned_at = execute_security_scan(domain)
+    score, checks, crypto_posture, prioritized_findings, ai_risk, anomaly, cvss, playbook, scanned_at = execute_security_scan(domain)
+    recommendations = [f.recommendation for f in prioritized_findings if f.recommendation]
 
     return {
         "domain": domain,
@@ -359,6 +320,8 @@ def scan_domain_forensic(payload: ScanRequest):
         "dns_authentication": [c.model_dump() for c in checks],
         "cryptographic_posture": crypto_posture.model_dump() if crypto_posture else None,
         "ai_risk_assessment": ai_risk.model_dump(),
+        "cvss_metrics": cvss.model_dump(),
+        "remediation_playbook": playbook.model_dump(),
         "anomaly_detection": anomaly.model_dump(),
         "prioritized_findings": [f.model_dump() for f in prioritized_findings],
         "mitigation_actions": recommendations

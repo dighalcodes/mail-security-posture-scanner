@@ -1,12 +1,12 @@
 import axios from 'axios';
 import { PcapAnalysisResponse, ProtocolAuditResult, ScanResponse } from './types';
-import { getMockScanData, mockPcapAnalysis } from './mockData';
+import { mockPcapAnalysis } from './mockData';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 export const apiClient = axios.create({
   baseURL: BASE_URL,
-  timeout: 10000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -14,33 +14,23 @@ export const apiClient = axios.create({
 
 export async function checkBackendHealth(): Promise<boolean> {
   try {
-    const res = await apiClient.get('/health', { timeout: 2500 });
+    const res = await apiClient.get('/health', { timeout: 3000 });
     return res.status === 200;
   } catch {
     return false;
   }
 }
 
-export async function scanDomain(domain: string): Promise<{ data: ScanResponse; isFallback: boolean; error?: string }> {
-  try {
-    const res = await apiClient.post<ScanResponse>('/api/scan', { domain }, { timeout: 12000 });
-    return { data: res.data, isFallback: false };
-  } catch (err: any) {
-    const message = err.response?.data?.detail || err.message || 'API Unreachable';
-    console.warn(`[AegisCrypta API] Scan request failed (${message}). Falling back to simulation mode.`);
-    return {
-      data: getMockScanData(domain),
-      isFallback: true,
-      error: message
-    };
-  }
+export async function scanDomain(domain: string): Promise<{ data: ScanResponse; isFallback: boolean }> {
+  const res = await apiClient.post<ScanResponse>('/api/scan', { domain }, { timeout: 30000 });
+  return { data: res.data, isFallback: false };
 }
 
 export async function scanPcap(file: File): Promise<{ data: PcapAnalysisResponse; isFallback: boolean; error?: string }> {
   try {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await apiClient.post<PcapAnalysisResponse>('/api/scan/pcap', formData, {
+    const res = await apiClient.post<PcapAnalysisResponse>('/api/analyze-pcap', formData, {
       headers: {
         'Content-Type': 'multipart/form-data'
       },
@@ -78,7 +68,7 @@ export async function probeHost(host: string, port = 25, protocol = 'smtp', useS
 
 export async function fetchPdfReport(domain: string): Promise<Blob | null> {
   try {
-    const res = await apiClient.post('/api/scan/pdf', { domain }, {
+    const res = await apiClient.post('/api/export-pdf', { domain }, {
       responseType: 'blob',
       timeout: 15000
     });

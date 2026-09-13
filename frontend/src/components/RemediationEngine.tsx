@@ -21,7 +21,7 @@ interface RemediationEngineProps {
   aiDetail?: AiDetailLevel;
 }
 
-type ConfigTarget = 'DNS' | 'POSTFIX' | 'EXIM' | 'SENDMAIL';
+type ConfigTarget = 'DNS' | 'POSTFIX' | 'EXIM' | 'SENDMAIL' | 'SCRIPT';
 
 export const RemediationEngine: React.FC<RemediationEngineProps> = ({
   data,
@@ -92,7 +92,23 @@ export const RemediationEngine: React.FC<RemediationEngineProps> = ({
 
       SENDMAIL: isTls
         ? `dnl # sendmail.mc - Disallow weak ciphers and enforce TLS 1.2+\nLOCAL_CONFIG\nO CipherList=HIGH:!aNULL:!MD5:!3DES:!RC4\nO ServerSSLOptions=+SSL_OP_NO_SSLv2 +SSL_OP_NO_SSLv3 +SSL_OP_NO_TLSv1 +SSL_OP_NO_TLSv1_1\nO ClientSSLOptions=+SSL_OP_NO_SSLv2 +SSL_OP_NO_SSLv3 +SSL_OP_NO_TLSv1 +SSL_OP_NO_TLSv1_1`
-        : `dnl # sendmail.mc - Authentication Milters\nINPUT_MAIL_FILTER(\`opendkim', \`S=inet:8891@localhost')\nINPUT_MAIL_FILTER(\`opendmarc', \`S=inet:8893@localhost')`
+        : `dnl # sendmail.mc - Authentication Milters\nINPUT_MAIL_FILTER(\`opendkim', \`S=inet:8891@localhost')\nINPUT_MAIL_FILTER(\`opendmarc', \`S=inet:8893@localhost')`,
+
+      SCRIPT: `#!/usr/bin/env bash
+# AegisCrypta Automated Remediation Playbook (fix_postfix.sh)
+# Target Domain: ${domain}
+set -euo pipefail
+
+echo "[AegisCrypta] Deploying NIST SP 800-52r2 cryptographic policies..."
+postconf -e "smtpd_tls_security_level = encrypt"
+postconf -e "smtp_tls_security_level = dane"
+postconf -e "smtpd_tls_mandatory_protocols = >=TLSv1.2"
+postconf -e "smtpd_tls_protocols = !SSLv2, !SSLv3, !TLSv1, !TLSv1.1"
+postconf -e "tls_preempt_cipherlist = yes"
+
+echo "[AegisCrypta] Reloading MTA services..."
+systemctl reload postfix
+echo "[AegisCrypta] Postfix successfully hardened."`
     };
   };
 
@@ -195,7 +211,7 @@ export const RemediationEngine: React.FC<RemediationEngineProps> = ({
                 <div className="config-generator-container">
                   <div className="config-tabs-nav">
                     <div className="tabs-list">
-                      {(['DNS', 'POSTFIX', 'EXIM', 'SENDMAIL'] as const).map((tab) => (
+                      {(['DNS', 'POSTFIX', 'EXIM', 'SENDMAIL', 'SCRIPT'] as const).map((tab) => (
                         <button
                           key={tab}
                           type="button"
@@ -203,7 +219,15 @@ export const RemediationEngine: React.FC<RemediationEngineProps> = ({
                           className={`config-target-tab ${currentTab === tab ? 'active' : ''}`}
                         >
                           <Code2 size={12} />
-                          <span>{tab === 'DNS' ? 'DNS Record' : tab === 'POSTFIX' ? 'Postfix main.cf' : tab}</span>
+                          <span>
+                            {tab === 'DNS'
+                              ? 'DNS Record'
+                              : tab === 'POSTFIX'
+                              ? 'Postfix main.cf'
+                              : tab === 'SCRIPT'
+                              ? 'fix_postfix.sh'
+                              : tab}
+                          </span>
                         </button>
                       ))}
                     </div>

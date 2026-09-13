@@ -4,6 +4,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import rsa, ec, dsa, ed25519, ed448
 from cryptography.x509.oid import NameOID, ExtensionOID
 import fnmatch
+import hashlib
 
 from app.models import CertificateInfo, SecurityFinding, FindingSeverity
 
@@ -16,9 +17,11 @@ def parse_x509_certificate(der_bytes: bytes, target_domain: Optional[str] = None
     - Digital signature algorithm and weak hash detection.
     - SAN list and domain matching.
     - Self-signed detection.
+    - Computes SHA-256 fingerprint formatted with colon hex.
     """
     cert = x509.load_der_x509_certificate(der_bytes)
     now = datetime.now(timezone.utc)
+    sha256_fingerprint = ":".join(f"{b:02X}" for b in hashlib.sha256(der_bytes).digest())
 
     # Subject & Issuer Common Names
     def get_cn(name: x509.Name) -> Optional[str]:
@@ -197,6 +200,7 @@ def parse_x509_certificate(der_bytes: bytes, target_domain: Optional[str] = None
         public_key_algorithm=pub_algo,
         key_size_bits=key_size,
         signature_algorithm=sig_algo,
+        sha256_fingerprint=sha256_fingerprint,
         san_list=san_list,
         matches_domain=matches_domain,
         warnings=warnings

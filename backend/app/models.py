@@ -41,6 +41,7 @@ class CertificateInfo(BaseModel):
     public_key_algorithm: str
     key_size_bits: Optional[int] = None
     signature_algorithm: str
+    sha256_fingerprint: Optional[str] = None
     san_list: List[str] = Field(default_factory=list)
     matches_domain: Optional[bool] = None
     warnings: List[str] = Field(default_factory=list)
@@ -56,6 +57,9 @@ class CipherSuiteInfo(BaseModel):
     bits: Optional[int] = None
     is_weak: bool = False
     weak_reasons: List[str] = Field(default_factory=list)
+    pqc_hybrid: bool = False
+    sndl_vulnerable: bool = False
+    pqc_details: Optional[str] = None
 
 
 class TlsHandshakeResult(BaseModel):
@@ -168,6 +172,22 @@ class CryptoProbeRequest(BaseModel):
     use_starttls: bool = Field(True, description="Whether to perform STARTTLS or direct TLS")
 
 
+class CvssMetrics(BaseModel):
+    base_score: float = Field(..., description="CVSS v3.1 Base Score (0.0 - 10.0)")
+    vector_string: str = Field(..., description="CVSS v3.1 Vector String")
+    severity: str = Field(..., description="NONE, LOW, MEDIUM, HIGH, or CRITICAL")
+    exploitability_score: Optional[float] = None
+    impact_score: Optional[float] = None
+
+
+class RemediationPlaybook(BaseModel):
+    postfix_main_cf: Optional[str] = None
+    exim_conf: Optional[str] = None
+    sendmail_mc: Optional[str] = None
+    bind_dns_zone: Optional[str] = None
+    shell_script: Optional[str] = None
+
+
 class ScanResponse(BaseModel):
     domain: str
     score: int = Field(..., ge=0, le=100, description="Overall email security posture score (0-100)")
@@ -176,4 +196,6 @@ class ScanResponse(BaseModel):
     ai_risk_score: Optional[AiRiskScore] = None
     anomaly_detection: Optional[TlsAnomalyDetectionResult] = None
     prioritized_findings: List[SecurityFinding] = Field(default_factory=list)
+    cvss_metrics: Optional[CvssMetrics] = None
+    remediation_playbook: Optional[RemediationPlaybook] = None
     scanned_at: str

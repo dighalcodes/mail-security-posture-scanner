@@ -11,9 +11,10 @@ import {
   CheckCircle2,
   AlertCircle,
   Eye,
-  FileText
+  FileText,
+  Check
 } from 'lucide-react';
-import { AppSettings, AppTheme, TelemetryDensity, AiDetailLevel } from '../types';
+import { AppSettings } from '../types';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -47,7 +48,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="settings-modal-backdrop" onClick={onClose}>
+    <div className="settings-modal-backdrop" onClick={onClose} role="presentation">
       <div
         className="settings-modal-dialog"
         onClick={(e) => e.stopPropagation()}
@@ -59,11 +60,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="settings-modal-header">
           <div className="flex items-center gap-2.5">
             <div className="settings-icon-bubble">
-              <Sliders size={16} className="text-cyan-400" />
+              <Sliders size={16} />
             </div>
             <div>
               <h3 id="settings-modal-title" className="settings-modal-title">
-                Console Settings & Preferences
+                Console Settings &amp; Preferences
               </h3>
               <p className="settings-modal-subtitle">
                 Configure visual density, appearance mode, and telemetry engine parameters.
@@ -71,9 +72,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="settings-close-btn"
             title="Close Settings"
+            aria-label="Close"
           >
             <X size={16} />
           </button>
@@ -84,7 +87,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* 1. Theme Selection */}
           <section className="settings-section">
             <div className="section-label-group">
-              <span className="settings-section-title">Visual Theme & Contrast</span>
+              <span className="settings-section-title">Visual Theme &amp; Contrast</span>
               <span className="settings-section-desc">
                 Select your operational display mode for SOC control room environments.
               </span>
@@ -97,16 +100,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => onUpdateSettings({ theme: 'dark' })}
                 className={`theme-card ${settings.theme === 'dark' ? 'active' : ''}`}
               >
-                <div className="theme-preview dark-preview">
-                  <div className="preview-canvas" />
-                  <div className="preview-accent emerald" />
+                <div className="theme-swatch dark-swatch">
+                  <div className="swatch-header" />
+                  <div className="swatch-body">
+                    <div className="swatch-line line-primary" />
+                    <div className="swatch-line line-muted" />
+                  </div>
                 </div>
                 <div className="theme-meta">
-                  <div className="flex items-center gap-1.5">
+                  <div className="theme-meta-title">
                     <Moon size={13} className="text-indigo-400" />
                     <span className="theme-name">Deep Dark</span>
+                    {settings.theme === 'dark' && <Check size={12} className="text-emerald-400 ml-auto" />}
                   </div>
-                  <span className="theme-desc">#090d16 Slate SOC Base</span>
+                  <span className="theme-hint">#090d16 Slate SOC Base</span>
                 </div>
               </button>
 
@@ -116,16 +123,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => onUpdateSettings({ theme: 'light' })}
                 className={`theme-card ${settings.theme === 'light' ? 'active' : ''}`}
               >
-                <div className="theme-preview light-preview">
-                  <div className="preview-canvas" />
-                  <div className="preview-accent indigo" />
+                <div className="theme-swatch light-swatch">
+                  <div className="swatch-header" />
+                  <div className="swatch-body">
+                    <div className="swatch-line line-primary" />
+                    <div className="swatch-line line-muted" />
+                  </div>
                 </div>
                 <div className="theme-meta">
-                  <div className="flex items-center gap-1.5">
+                  <div className="theme-meta-title">
                     <Sun size={13} className="text-amber-500" />
                     <span className="theme-name">Slate Light</span>
+                    {settings.theme === 'light' && <Check size={12} className="text-indigo-600 ml-auto" />}
                   </div>
-                  <span className="theme-desc">#f8fafc Daylight Mode</span>
+                  <span className="theme-hint">#f8fafc Daylight Mode</span>
                 </div>
               </button>
 
@@ -135,16 +146,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => onUpdateSettings({ theme: 'high-contrast' })}
                 className={`theme-card ${settings.theme === 'high-contrast' ? 'active' : ''}`}
               >
-                <div className="theme-preview high-contrast-preview">
-                  <div className="preview-canvas" />
-                  <div className="preview-accent cyan" />
+                <div className="theme-swatch high-contrast-swatch">
+                  <div className="swatch-header" />
+                  <div className="swatch-body">
+                    <div className="swatch-line line-primary" />
+                    <div className="swatch-line line-muted" />
+                  </div>
                 </div>
                 <div className="theme-meta">
-                  <div className="flex items-center gap-1.5">
+                  <div className="theme-meta-title">
                     <Shield size={13} className="text-cyan-400" />
                     <span className="theme-name">High-Contrast</span>
+                    {settings.theme === 'high-contrast' && <Check size={12} className="text-cyan-400 ml-auto" />}
                   </div>
-                  <span className="theme-desc">Pure Black & Neon Accents</span>
+                  <span className="theme-hint">Pure Black &amp; Neon Accents</span>
                 </div>
               </button>
             </div>
@@ -159,19 +174,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </div>
 
-            <div className="toggle-segmented-control">
+            <div className="toggle-segmented-control" role="radiogroup">
               <button
                 type="button"
+                role="radio"
+                aria-checked={settings.density === 'normal'}
                 onClick={() => onUpdateSettings({ density: 'normal' })}
-                className={`segment-btn ${settings.density === 'normal' ? 'active' : ''}`}
+                className={`segmented-pill-btn ${settings.density === 'normal' ? 'active' : ''}`}
               >
                 <Eye size={13} />
                 <span>Normal Density (Spacious)</span>
               </button>
               <button
                 type="button"
+                role="radio"
+                aria-checked={settings.density === 'compact'}
                 onClick={() => onUpdateSettings({ density: 'compact' })}
-                className={`segment-btn ${settings.density === 'compact' ? 'active' : ''}`}
+                className={`segmented-pill-btn ${settings.density === 'compact' ? 'active' : ''}`}
               >
                 <Sliders size={13} />
                 <span>Compact SOC (High Information Density)</span>
@@ -188,19 +207,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </div>
 
-            <div className="toggle-segmented-control">
+            <div className="toggle-segmented-control" role="radiogroup">
               <button
                 type="button"
+                role="radio"
+                aria-checked={settings.aiDetail === 'verbose'}
                 onClick={() => onUpdateSettings({ aiDetail: 'verbose' })}
-                className={`segment-btn ${settings.aiDetail === 'verbose' ? 'active' : ''}`}
+                className={`segmented-pill-btn ${settings.aiDetail === 'verbose' ? 'active' : ''}`}
               >
                 <Sparkles size={13} />
                 <span>Verbose (Deep Cryptographic Blueprint)</span>
               </button>
               <button
                 type="button"
+                role="radio"
+                aria-checked={settings.aiDetail === 'executive'}
                 onClick={() => onUpdateSettings({ aiDetail: 'executive' })}
-                className={`segment-btn ${settings.aiDetail === 'executive' ? 'active' : ''}`}
+                className={`segmented-pill-btn ${settings.aiDetail === 'executive' ? 'active' : ''}`}
               >
                 <FileText size={13} />
                 <span>Executive Summary (Action-Only)</span>
@@ -217,41 +240,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </div>
 
-            <form onSubmit={handleSaveApiUrl} className="api-config-form">
-              <div className="api-input-row">
-                <Server size={14} className="text-slate-400 shrink-0" />
+            <form onSubmit={handleSaveApiUrl} className="api-endpoint-form">
+              <div className="api-input-wrap">
+                <div className="api-icon-prefix">
+                  <Server size={14} />
+                </div>
                 <input
                   type="text"
                   value={localApiUrl}
                   onChange={(e) => setLocalApiUrl(e.target.value)}
                   placeholder="http://localhost:8000"
-                  className="api-url-input font-mono text-xs"
+                  className="api-input"
+                  spellCheck={false}
                 />
                 <button
                   type="submit"
-                  className="save-url-btn font-mono text-xs"
+                  className="save-endpoint-btn font-mono text-xs"
                 >
-                  {urlSaved ? 'Saved' : 'Save'}
+                  {urlSaved ? 'Saved ✓' : 'Save'}
                 </button>
               </div>
 
               <div className="api-status-row">
-                <div className="flex items-center gap-1.5 font-mono text-xs">
-                  <span className="text-slate-400">Connection Status:</span>
+                <div className="flex items-center gap-2 font-mono text-xs">
+                  <span className="status-label">Connection:</span>
                   <span
-                    className={`status-pill ${
-                      backendOnline ? 'text-emerald-400' : 'text-amber-400'
-                    } flex items-center gap-1 font-semibold`}
+                    className={`status-indicator-tag ${
+                      backendOnline ? 'online' : 'standby'
+                    }`}
                   >
                     {backendOnline ? (
                       <>
                         <CheckCircle2 size={12} />
-                        Connected (Live API)
+                        <span>Connected (Live API)</span>
                       </>
                     ) : (
                       <>
                         <AlertCircle size={12} />
-                        Standby (Offline Simulation)
+                        <span>Standby (Simulation)</span>
                       </>
                     )}
                   </span>
@@ -261,7 +287,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   onClick={onTestPing}
                   disabled={isPinging}
-                  className="ping-test-btn font-mono text-xs flex items-center gap-1.5"
+                  className="test-ping-btn"
                 >
                   <RefreshCw size={11} className={isPinging ? 'spinning' : ''} />
                   <span>{isPinging ? 'Probing /health...' : 'Test Ping'}</span>
@@ -273,8 +299,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Modal Footer */}
         <div className="settings-modal-footer">
-          <span className="font-mono text-[11px] text-slate-500">
-            AegisCrypta Engine v2.4 • Client State Synced
+          <span className="modal-footer-meta font-mono text-[11px]">
+            AegisCrypta v2.4 SEC-OPS • Client State Synced
           </span>
           <button
             type="button"

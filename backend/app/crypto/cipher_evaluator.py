@@ -140,8 +140,20 @@ def evaluate_cipher_and_tls(
             enc = "AES"
     elif "3DES" in upper_name:
         enc = "3DES-EDE"
-    elif "RC4" in upper_name:
-        enc = "RC4"
+    # 4. Post-Quantum Cryptography (PQC) & SNDL Evaluation
+    pqc_hybrid = any(k in upper_name or k in key_exchange.upper() for k in ["KYBER", "ML-KEM", "MLKEM", "X25519KYBER", "DILITHIUM", "ML-DSA", "PQC"])
+    sndl_vulnerable = not pqc_hybrid
+
+    if sndl_vulnerable:
+        findings.append(SecurityFinding(
+            title="Vulnerable to Store-Now-Decrypt-Later (SNDL) Quantum Attacks",
+            severity=FindingSeverity.MEDIUM,
+            category="Post-Quantum",
+            description=f"Cipher '{cipher_name}' ({key_exchange}) relies on classical asymmetric primitives. Adversaries intercepting email traffic today can record encrypted sessions to decrypt once Cryptanalytically Relevant Quantum Computers (CRQCs) arrive.",
+            recommendation="Adopt hybrid post-quantum key exchange (e.g. X25519 + ML-KEM-768 per NIST FIPS 203) on inbound/outbound mail gateways."
+        ))
+
+    pqc_details = "NIST FIPS 203 ML-KEM-768 / Kyber Hybrid Active" if pqc_hybrid else "Classical Asymmetric (SNDL Harvest Risk)"
 
     cipher_info = CipherSuiteInfo(
         name=cipher_name,
@@ -151,7 +163,10 @@ def evaluate_cipher_and_tls(
         encryption=enc,
         bits=bits,
         is_weak=is_weak,
-        weak_reasons=weak_reasons
+        weak_reasons=weak_reasons,
+        pqc_hybrid=pqc_hybrid,
+        sndl_vulnerable=sndl_vulnerable,
+        pqc_details=pqc_details
     )
 
     return cipher_info, findings

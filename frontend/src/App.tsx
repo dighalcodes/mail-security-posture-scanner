@@ -185,54 +185,69 @@ export function App() {
     setLogs((prev) => [...prev, newEntry]);
   };
 
-  // Run Domain Scan with Sequential Phase Simulation
+  // Ref to track latest scan invocation and prevent race conditions
+  const scanCounterRef = React.useRef(0);
+
+
+  // Run Domain Scan with Concurrent API Execution & Progressive Telemetry
   const handleRunDomainScan = async (targetDomain?: string) => {
     const target = (targetDomain || domain).trim();
     if (!target) return;
 
+    const currentScanId = ++scanCounterRef.current;
     setScanState('SCANNING');
     setCurrentPhaseText('Phase [1/5] DNS Discovery...');
 
+    // Initiate backend API call concurrently with telemetry stream animation
+    const scanPromise = scanDomain(target);
+
     const phases = [
-      { phase: 'Phase 1/5', text: `[Phase 1/5] DNS Discovery & MX Resolver: Resolving SPF, DKIM, DMARC, MTA-STS, DANE/TLSA for ${target}...` },
-      { phase: 'Phase 2/5', text: '[Phase 2/5] SMTP Handshake: Probing STARTTLS downgrade resistance on Port 25/587...' },
-      { phase: 'Phase 3/5', text: '[Phase 3/5] Cryptographic Audit: Validating X.509 chain, SANs, and key lengths...' },
-      { phase: 'Phase 4/5', text: '[Phase 4/5] Cipher Suite Assessment: Checking Forward Secrecy & Post-Quantum (ML-KEM-768/Kyber)...' },
-      { phase: 'Phase 5/5', text: '[Phase 5/5] AI Risk Engine: Synthesizing CVSS risk scores and auto-remediations...' }
+      { phase: '[1/5]', text: '[1/5] DNSSEC & Identity Resolution (SPF, DKIM, DMARC, MTA-STS, TLSA)...' },
+      { phase: '[2/5]', text: '[2/5] TCP Stream & Protocol Detection (SMTP/IMAP/POP3 STARTTLS)...' },
+      { phase: '[3/5]', text: '[3/5] X.509 Certificate Chain & SHA-256 Fingerprint Extraction...' },
+      { phase: '[4/5]', text: '[4/5] Cipher Suite & Post-Quantum (ML-KEM / Kyber) Handshake Audit...' },
+      { phase: '[5/5]', text: '[5/5] Synthesizing AI Risk Matrix & SOC Remediation Playbook...' }
     ];
 
     // Stream logs progressively
     for (let i = 0; i < phases.length; i++) {
+      if (currentScanId !== scanCounterRef.current) return;
       setCurrentPhaseText(phases[i].phase);
       addLog(phases[i].phase, phases[i].text, 'info');
-      await new Promise((r) => setTimeout(r, 240));
+      await new Promise((r) => setTimeout(r, 180));
     }
 
     try {
-      const result = await scanDomain(target);
+      const result = await scanPromise;
+      if (currentScanId !== scanCounterRef.current) return;
+
       setScanData(result.data);
       setScanState('SUCCESS');
-
-      if (result.isFallback) {
-        setIsSimulatedMode(true);
-        setToastMessage('Simulation Mode: Displaying Forensic Telemetry');
-        addLog('RESULT', `Scan completed via offline simulator for ${target}. Score: ${result.data.score}/100`, 'warn');
-      } else {
-        setIsSimulatedMode(false);
-        setBackendOnline(true);
-        addLog('RESULT', `Scan completed via live FastAPI backend. Score: ${result.data.score}/100`, 'success');
-      }
+      setIsSimulatedMode(false);
+      setBackendOnline(true);
+      setToastMessage(null);
+      addLog('RESULT', `Live scan completed for ${target}. Deterministic Score: ${result.data.score}/100 [Grade: ${result.data.crypto_posture?.grade || 'N/A'}]`, 'success');
     } catch (err: any) {
+      if (currentScanId !== scanCounterRef.current) return;
       setScanState('ERROR');
-      const fallback = getMockScanData(target);
-      setScanData(fallback);
-      setIsSimulatedMode(true);
-      setToastMessage('Simulation Mode: Displaying Forensic Telemetry');
-      addLog('ERROR', `Scan error (${err?.message || 'unknown'}). Loaded local fallback.`, 'error');
+      const isUnreachable = !err.response || err.code === 'ERR_NETWORK' || err.message?.includes('Network Error');
+      const errorMsg = err.response?.data?.detail || err.response?.data?.message || err.message || 'API connection failed';
+
+      if (isUnreachable) {
+        setBackendOnline(false);
+        setToastMessage('Backend Unreachable: AegisCrypta API is offline. Ensure uvicorn is running on port 8000.');
+        addLog('API', `Backend server unreachable at http://localhost:8000 (${errorMsg}).`, 'error');
+      } else {
+        setToastMessage(`Scan Failed: ${errorMsg}`);
+        addLog('ERROR', `Active scan failed for ${target}: ${errorMsg}`, 'error');
+      }
     } finally {
-      setCurrentPhaseText('');
+      if (currentScanId === scanCounterRef.current) {
+        setCurrentPhaseText('');
+      }
     }
   };
+
 
   // Run PCAP Analysis
   const handleUploadPcap = async (file: File) => {
@@ -265,7 +280,7 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `aegiscrypta_forensic_payload_${(scanData.domain || 'capture').replace(/\./g, '_')}_${Date.now()}.json`;
+    a.download = 'aegiscrypta-audit.json';
     a.click();
     URL.revokeObjectURL(url);
     addLog('EXPORT', 'Raw JSON telemetry exported to local filesystem.', 'success');
@@ -343,7 +358,7 @@ export function App() {
               ) : (
                 <Download size={14} />
               )}
-              <span>{isExportingPdf ? 'Generating PDF...' : 'Export Forensic PDF Report'}</span>
+              <span>{isExportingPdf ? 'Generating PDF...' : 'Export Forensic PDF'}</span>
             </button>
 
             <button
@@ -352,7 +367,7 @@ export function App() {
               title="Download Raw JSON Scan Payload"
             >
               <FileJson size={14} className="text-cyan-400" />
-              <span>Download JSON Payload</span>
+              <span>Export Raw JSON</span>
             </button>
           </div>
         </div>
